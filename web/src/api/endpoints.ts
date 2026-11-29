@@ -3,6 +3,7 @@ import type {
   AuditEvent,
   AuditQuery,
   AuthResponse,
+  ChangeEmailRequest,
   ChangePasswordRequest,
   CreateUserRequest,
   HealthStatus,
@@ -16,6 +17,7 @@ import type {
   PatientInput,
   PatientQuery,
   UpdateUserRequest,
+  UpdateUserResponse,
   UserInfo,
 } from './types'
 
@@ -49,7 +51,10 @@ export function createEndpoints(client: ApiClient) {
       login: (req: LoginRequest) => client.post<AuthResponse>(`${V1}/auth/login`, req, { auth: false }),
       refresh: () => client.post<AuthResponse>(`${V1}/auth/refresh`),
       profile: () => client.get<UserInfo>(`${V1}/auth/profile`),
-      changePassword: (req: ChangePasswordRequest) => client.post<void>(`${V1}/auth/change-password`, req),
+      /** Revokes every existing token for the account; apply the returned session. */
+      changePassword: (req: ChangePasswordRequest) => client.post<AuthResponse>(`${V1}/auth/change-password`, req),
+      /** Revokes every existing token for the account; apply the returned session. */
+      changeEmail: (req: ChangeEmailRequest) => client.post<AuthResponse>(`${V1}/auth/change-email`, req),
     },
     patients: {
       list: (q: PatientQuery = {}) => client.get<Page<Patient>>(`${V1}/patients`, { query: q as Query }),
@@ -71,7 +76,7 @@ export function createEndpoints(client: ApiClient) {
       list: (q: PageQuery = {}) => client.get<Page<UserInfo>>(`${V1}/users`, { query: q as Query }),
       get: (id: string) => client.get<UserInfo>(`${V1}/users/${seg(id)}`),
       create: (u: CreateUserRequest) => client.post<UserInfo>(`${V1}/users`, u),
-      update: (id: string, u: UpdateUserRequest) => client.patch<UserInfo>(`${V1}/users/${seg(id)}`, u),
+      update: (id: string, u: UpdateUserRequest) => client.patch<UpdateUserResponse>(`${V1}/users/${seg(id)}`, u),
     },
     audit: {
       list: (q: AuditQuery = {}) => client.get<Page<AuditEvent>>(`${V1}/audit-events`, { query: q as Query }),

@@ -143,6 +143,52 @@ describe('auth store', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('switches to the token returned by a password or email change', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, authResponse('t1')))
+    const auth = useAuthStore()
+    await auth.login('n@example.org', 'pw')
+
+    const changed = authResponse('t2', 2 * HOUR)
+    changed.user = { ...changed.user, email: 'nora.new@example.org' }
+    auth.applySession(changed)
+    expect(auth.token).toBe('t2')
+    expect(auth.user?.email).toBe('nora.new@example.org')
+    expect(auth.expiresAt).toBe(Date.parse(changed.expiresAt))
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY)!)).toMatchObject({ token: 't2', user: { email: 'nora.new@example.org' } })
+
+    // Later requests use the new token, and the session is not expired at
+    // the old token's expiry.
+    fetchMock.mockResolvedValueOnce(json(200, { data: [], page: 1, limit: 20, total: 0, totalPages: 0 }))
+    await client.get('/api/v1/patients')
+    expect((fetchMock.mock.calls[1]![1]?.headers as Record<string, string>).Authorization).toBe('Bearer t2')
+    await vi.advanceTimersByTimeAsync(HOUR)
+    expect(auth.token).toBe('t2')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies an administrator edit of their own account', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, authResponse('t1', HOUR, ['admin'])))
+    const auth = useAuthStore()
+    await auth.login('n@example.org', 'pw')
+    const me = auth.user!
+
+    // Another user's result leaves the session alone.
+    auth.applyUserUpdate({ user: { ...me, id: 'u2', email: 'other@example.org' } })
+    expect(auth.user?.email).toBe('n@example.org')
+
+    // A role change without a token updates the cached user only.
+    auth.applyUserUpdate({ user: { ...me, roles: ['admin', 'nurse'] } })
+    expect(auth.token).toBe('t1')
+    expect(auth.user?.roles).toEqual(['admin', 'nurse'])
+
+    // Changing one's own email carries the replacement token.
+    const expiresAt = new Date(Date.now() + HOUR).toISOString()
+    auth.applyUserUpdate({ user: { ...me, email: 'chief@example.org' }, token: 't2', expiresAt })
+    expect(auth.token).toBe('t2')
+    expect(auth.user?.email).toBe('chief@example.org')
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY)!).token).toBe('t2')
+  })
+
   it('clears everything on logout and stops timers', async () => {
     fetchMock.mockResolvedValueOnce(json(200, authResponse('t1')))
     const auth = useAuthStore()

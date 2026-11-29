@@ -20,14 +20,16 @@ import (
 type UserHandler struct {
 	users     UserStore
 	passwords *auth.PasswordHasher
+	tokens    TokenIssuer
 	audit     Auditor
 	paging    Paging
 	validator *validator.Validate
 }
 
-// NewUserHandler returns an account administration handler.
-func NewUserHandler(users UserStore, passwords *auth.PasswordHasher, audit Auditor, paging Paging) *UserHandler {
-	return &UserHandler{users: users, passwords: passwords, audit: audit, paging: paging, validator: newValidator()}
+// NewUserHandler returns an account administration handler. tokens issues
+// a new token to administrators who change their own email address.
+func NewUserHandler(users UserStore, passwords *auth.PasswordHasher, tokens TokenIssuer, audit Auditor, paging Paging) *UserHandler {
+	return &UserHandler{users: users, passwords: passwords, tokens: tokens, audit: audit, paging: paging, validator: newValidator()}
 }
 
 // normalizeRoles removes duplicates and sorts roles so they are stored in
@@ -65,7 +67,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	}
 	if err := h.users.Create(c.Request.Context(), user); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			problem.Write(c, problem.Conflict("An account with this email address already exists."))
+			problem.Write(c, problem.Conflict(emailTakenMessage))
 			return
 		}
 		internalError(c, "create user", err)
@@ -110,9 +112,12 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 	c.JSON(http.StatusOK, user.Info())
 }
 
-// UpdateUser handles PATCH /users/:id: changing an account's roles or
-// deactivating it. Changes apply to new tokens; existing tokens keep their
-// roles until they expire or are refreshed.
+// UpdateUser handles PATCH /users/:id: changing an account's roles or email
+// address, or deactivating it. Role changes apply to new tokens; existing
+// tokens keep their roles until they expire or are refreshed. An email
+// change signs out every session of the account. When administrators
+// change their own address the response carries a new token, so their
+// current session continues.
 func (h *UserHandler) UpdateUser(c *gin.Context) {
 	id, ok := pathID(c, "id", "User")
 	if !ok {
@@ -122,8 +127,14 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 	if !bindJSON(c, h.validator, &req) {
 		return
 	}
-	if req.Roles == nil && req.Active == nil {
-		problem.Write(c, problem.Validation(problem.FieldError{Field: "body", Message: "must set roles or active"}))
+	if req.Roles == nil && req.Active == nil && req.Email == nil {
+		problem.Write(c, problem.Validation(problem.FieldError{Field: "body", Message: "must set roles, active or email"}))
+		return
+	}
+	ctx := c.Request.Context()
+	before, err := h.users.Get(ctx, id)
+	if err != nil {
+		storeError(c, "get user", "User", err)
 		return
 	}
 	upd := store.UserUpdate{Active: req.Active}
@@ -131,20 +142,43 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		roles := normalizeRoles(*req.Roles)
 		upd.Roles = &roles
 	}
-	user, err := h.users.Update(c.Request.Context(), id, upd)
-	if errors.Is(err, store.ErrLastAdmin) {
+	if req.Email != nil {
+		email := NormalizeEmail(*req.Email)
+		upd.Email = &email
+	}
+	user, err := h.users.Update(ctx, id, upd)
+	switch {
+	case errors.Is(err, store.ErrLastAdmin):
 		problem.Write(c, problem.Conflict("This change would leave no active administrator."))
 		return
-	}
-	if err != nil {
+	case errors.Is(err, store.ErrConflict):
+		problem.Write(c, problem.Conflict(emailTakenMessage))
+		return
+	case err != nil:
 		storeError(c, "update user", "User", err)
 		return
 	}
 	audit(c, h.audit, ActionUpdate, "user", user.ID)
-	details := map[string]any{"roles": user.Roles, "active": user.Active}
-	if p, ok := auth.PrincipalFrom(c); ok {
+	p, _ := auth.PrincipalFrom(c)
+	emailChanged := user.Email != before.Email
+	details := map[string]any{"roles": user.Roles, "active": user.Active, "emailChanged": emailChanged}
+	if p.UserID != "" {
 		details["by"] = p.UserID
 	}
 	logger.LogSecurityEvent("user_updated", user.ID, details)
-	c.JSON(http.StatusOK, user.Info())
+	if emailChanged {
+		logger.LogSecurityEvent("email_changed", user.ID, map[string]any{"by": p.UserID})
+	}
+
+	resp := models.UpdateUserResponse{User: user.Info()}
+	// The caller's own token stops working once their version moves on.
+	if p.UserID == user.ID && user.Active && user.TokenVersion != p.TokenVersion {
+		token, expiresAt, err := issueToken(h.tokens, user)
+		if err != nil {
+			internalError(c, "issue token", err)
+			return
+		}
+		resp.Token, resp.ExpiresAt = token, &expiresAt
+	}
+	c.JSON(http.StatusOK, resp)
 }

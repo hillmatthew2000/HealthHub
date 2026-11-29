@@ -26,8 +26,31 @@ type UserStore interface {
 	GetByEmail(ctx context.Context, email string) (*models.User, error)
 	List(ctx context.Context, page store.Page) ([]models.User, int, error)
 	Update(ctx context.Context, id uuid.UUID, upd store.UserUpdate) (*models.User, error)
-	SetPassword(ctx context.Context, id uuid.UUID, hash string) error
+	SetPassword(ctx context.Context, id uuid.UUID, hash string) (*models.User, error)
 	RecordLogin(ctx context.Context, id uuid.UUID) error
+}
+
+// AccountLookup adapts a UserStore to auth.AccountLookup, so Authenticate
+// can reject tokens for deactivated accounts and tokens whose version is
+// out of date.
+type AccountLookup struct {
+	Users UserStore
+}
+
+// Account implements auth.AccountLookup.
+func (a AccountLookup) Account(ctx context.Context, userID string) (auth.Account, error) {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return auth.Account{}, auth.ErrUnknownAccount
+	}
+	u, err := a.Users.Get(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return auth.Account{}, auth.ErrUnknownAccount
+	}
+	if err != nil {
+		return auth.Account{}, err
+	}
+	return auth.Account{Active: u.Active, TokenVersion: u.TokenVersion}, nil
 }
 
 // TokenIssuer issues access tokens. *auth.TokenManager implements it.
@@ -40,16 +63,18 @@ type AuthHandler struct {
 	users             UserStore
 	tokens            TokenIssuer
 	passwords         *auth.PasswordHasher
+	audit             Auditor
 	validator         *validator.Validate
 	allowRegistration bool
 }
 
 // NewAuthHandler creates a new authentication handler.
-func NewAuthHandler(users UserStore, tokens TokenIssuer, passwords *auth.PasswordHasher, allowRegistration bool) *AuthHandler {
+func NewAuthHandler(users UserStore, tokens TokenIssuer, passwords *auth.PasswordHasher, audit Auditor, allowRegistration bool) *AuthHandler {
 	return &AuthHandler{
 		users:             users,
 		tokens:            tokens,
 		passwords:         passwords,
+		audit:             audit,
 		validator:         newValidator(),
 		allowRegistration: allowRegistration,
 	}
@@ -115,7 +140,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 	if err := h.users.Create(c.Request.Context(), user); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			problem.Write(c, problem.Conflict("An account with this email address already exists."))
+			problem.Write(c, problem.Conflict(emailTakenMessage))
 			return
 		}
 		internalError(c, "create user", err)
@@ -127,7 +152,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 }
 
 // currentUser loads the authenticated caller's account. It writes a
-// problem and returns nil if the account is gone or deactivated.
+// problem and returns nil if the account is gone or deactivated, or if the
+// caller's token predates the account's last password or email change.
 func (h *AuthHandler) currentUser(c *gin.Context) *models.User {
 	p, ok := auth.PrincipalFrom(c)
 	if !ok {
@@ -140,7 +166,7 @@ func (h *AuthHandler) currentUser(c *gin.Context) *models.User {
 		return nil
 	}
 	user, err := h.users.Get(c.Request.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && !user.Active) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (!user.Active || user.TokenVersion != p.TokenVersion)) {
 		problem.Write(c, problem.New(http.StatusUnauthorized, problem.CodeInvalidToken,
 			"The account no longer exists or has been deactivated."))
 		return nil
@@ -167,7 +193,9 @@ func (h *AuthHandler) GetProfile(c *gin.Context) {
 	}
 }
 
-// ChangePassword changes the current user's password.
+// ChangePassword changes the current user's password. The change signs out
+// every existing session, so the response carries a new token for the
+// caller's current one.
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req models.ChangePasswordRequest
 	if !bindJSON(c, h.validator, &req) {
@@ -189,26 +217,79 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		problem.Write(c, problem.Validation(problem.FieldError{Field: "newPassword", Message: err.Error()}))
 		return
 	}
-	if err := h.users.SetPassword(c.Request.Context(), uuid.MustParse(user.ID), hash); err != nil {
+	updated, err := h.users.SetPassword(c.Request.Context(), uuid.MustParse(user.ID), hash)
+	if err != nil {
 		storeError(c, "update password", "User", err)
 		return
 	}
-	logger.LogSecurityEvent("password_changed", user.ID, nil)
-	c.Status(http.StatusNoContent)
+	audit(c, h.audit, ActionUpdate, "user", updated.ID)
+	logger.LogSecurityEvent("password_changed", updated.ID, nil)
+	h.respondWithToken(c, http.StatusOK, updated)
+}
+
+// ChangeEmail changes the current user's email address after checking
+// their password. Like a password change it signs out every existing
+// session, and the response carries a new token for the current one.
+func (h *AuthHandler) ChangeEmail(c *gin.Context) {
+	var req models.ChangeEmailRequest
+	if !bindJSON(c, h.validator, &req) {
+		return
+	}
+	user := h.currentUser(c)
+	if user == nil {
+		return
+	}
+	if !h.passwords.Verify(user.PasswordHash, req.CurrentPassword) {
+		logger.LogSecurityEvent("email_change_failed", user.ID, map[string]any{"reason": "incorrect_password"})
+		problem.Write(c, problem.Validation(problem.FieldError{
+			Field: "currentPassword", Message: "is incorrect",
+		}))
+		return
+	}
+	email := NormalizeEmail(req.NewEmail)
+	if email == user.Email {
+		problem.Write(c, problem.Validation(problem.FieldError{
+			Field: "newEmail", Message: "must differ from the current email address",
+		}))
+		return
+	}
+	updated, err := h.users.Update(c.Request.Context(), uuid.MustParse(user.ID), store.UserUpdate{Email: &email})
+	if errors.Is(err, store.ErrConflict) {
+		logger.LogSecurityEvent("email_change_failed", user.ID, map[string]any{"reason": "email_taken"})
+		problem.Write(c, problem.Conflict(emailTakenMessage))
+		return
+	}
+	if err != nil {
+		storeError(c, "update email", "User", err)
+		return
+	}
+	audit(c, h.audit, ActionUpdate, "user", updated.ID)
+	logger.LogSecurityEvent("email_changed", updated.ID, map[string]any{"by": updated.ID})
+	h.respondWithToken(c, http.StatusOK, updated)
 }
 
 func (h *AuthHandler) respondWithToken(c *gin.Context, status int, user *models.User) {
-	roles := make([]auth.Role, 0, len(user.Roles))
-	for _, r := range user.Roles {
-		roles = append(roles, auth.Role(r))
-	}
-	token, expiresAt, err := h.tokens.Issue(auth.Principal{UserID: user.ID, Email: user.Email, Roles: roles})
+	token, expiresAt, err := issueToken(h.tokens, user)
 	if err != nil {
 		internalError(c, "issue token", err)
 		return
 	}
 	c.JSON(status, models.AuthResponse{Token: token, ExpiresAt: expiresAt, User: user.Info()})
 }
+
+// issueToken issues an access token carrying user's current roles and
+// token version.
+func issueToken(tokens TokenIssuer, user *models.User) (string, time.Time, error) {
+	roles := make([]auth.Role, 0, len(user.Roles))
+	for _, r := range user.Roles {
+		roles = append(roles, auth.Role(r))
+	}
+	return tokens.Issue(auth.Principal{UserID: user.ID, Email: user.Email, Roles: roles, TokenVersion: user.TokenVersion})
+}
+
+// emailTakenMessage is the conflict detail for an email address another
+// account already uses.
+const emailTakenMessage = "An account with this email address already exists."
 
 // NormalizeEmail lower-cases and trims an email address. Accounts are
 // stored and looked up in this form.

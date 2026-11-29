@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api, ApiError, configureClientAuth } from '@/api'
-import type { AuthResponse, UserInfo } from '@/api/types'
+import type { AuthResponse, UpdateUserResponse, UserInfo } from '@/api/types'
 import { can as canDo, type Action, type Resource } from '@/lib/permissions'
 import { clearPatientNames } from '@/lib/patientNames'
 
@@ -87,6 +87,11 @@ export const useAuthStore = defineStore('auth', () => {
     refreshTimer = setTimeout(() => void silentRefresh(), delay)
   }
 
+  /**
+   * Switches to a new token and user. Used after sign in and refresh, and
+   * after a password or email change: those revoke every older token, so the
+   * API returns a new one for the current session.
+   */
   function applySession(resp: AuthResponse): void {
     const exp = Date.parse(resp.expiresAt)
     token.value = resp.token
@@ -157,6 +162,18 @@ export const useAuthStore = defineStore('auth', () => {
     if (token.value && expiresAt.value) writeStored({ token: token.value, expiresAt: expiresAt.value, user: u })
   }
 
+  /**
+   * Applies an administrator's PATCH /users/:id result when it concerns the
+   * signed-in user. Changing one's own email address revokes the current
+   * token, so the result then carries a new one to switch to. Results for
+   * other users are ignored.
+   */
+  function applyUserUpdate(resp: UpdateUserResponse): void {
+    if (!user.value || resp.user.id !== user.value.id) return
+    if (resp.token && resp.expiresAt) applySession({ token: resp.token, expiresAt: resp.expiresAt, user: resp.user })
+    else setUser({ ...user.value, ...resp.user })
+  }
+
   function markActivity(): void {
     lastActivity.value = Date.now()
   }
@@ -192,6 +209,8 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     refresh,
     silentRefresh,
+    applySession,
+    applyUserUpdate,
     setUser,
     markActivity,
     logout,

@@ -166,8 +166,41 @@ func TestUsers(t *testing.T) {
 		t.Errorf("Update active = %+v", updated)
 	}
 
-	if err := users.SetPassword(ctx, id, "new-hash"); err != nil {
+	if nurse.TokenVersion != 1 || updated.TokenVersion != 1 {
+		t.Errorf("token versions = %d, %d; want 1 for new accounts and role changes", nurse.TokenVersion, updated.TokenVersion)
+	}
+	updated, err = users.SetPassword(ctx, id, "new-hash")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if updated.PasswordHash != "new-hash" || updated.TokenVersion != 2 {
+		t.Errorf("SetPassword = %+v, want the new hash and token version 2", updated)
+	}
+	if _, err := users.SetPassword(ctx, uuid.New(), "x"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetPassword of a missing user: err = %v", err)
+	}
+
+	// An email change bumps the token version; keeping the same address
+	// does not.
+	email := "nurse.two@example.org"
+	updated, err = users.Update(ctx, id, UserUpdate{Email: &email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Email != email || updated.TokenVersion != 3 {
+		t.Errorf("Update email = %+v", updated)
+	}
+	updated, err = users.Update(ctx, id, UserUpdate{Email: &email})
+	if err != nil || updated.TokenVersion != 3 {
+		t.Errorf("Update to the same email: %+v, %v; want token version 3", updated, err)
+	}
+	taken := "admin@example.org"
+	if _, err := users.Update(ctx, id, UserUpdate{Email: &taken}); !errors.Is(err, ErrConflict) {
+		t.Errorf("Update to a taken email: err = %v, want ErrConflict", err)
+	}
+	upper := "Nurse@Example.org"
+	if _, err := users.Update(ctx, id, UserUpdate{Email: &upper}); err == nil {
+		t.Error("the database accepted an email address that is not lower case")
 	}
 	if err := users.RecordLogin(ctx, uuid.MustParse(admin.ID)); err != nil {
 		t.Fatal(err)

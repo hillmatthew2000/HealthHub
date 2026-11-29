@@ -17,9 +17,9 @@ Vitest. The production image is a static build served by nginx.
 | Patient detail with an observations tab | patients read | `GET /api/v1/patients/:id`, `GET /api/v1/patients/:id/observations` |
 | Create, edit, delete patients | patients create, update, delete | `POST`, `PUT`, `DELETE /api/v1/patients[/:id]` |
 | Observations: list, filters, create, edit, delete | observations read and up | `/api/v1/observations[/:id]` |
-| Users: list, create, edit roles and active status | admin | `/api/v1/users[/:id]` (`PATCH` for edits) |
+| Users: list, create, edit email, roles and active status | admin | `/api/v1/users[/:id]` (`PATCH` for edits) |
 | Audit events: filter by actor, record, type, dates | admin | `GET /api/v1/audit-events` |
-| Profile and change password | any signed-in user | `GET /api/v1/auth/profile`, `POST /api/v1/auth/change-password` |
+| Profile, change password, change email | any signed-in user | `GET /api/v1/auth/profile`, `POST /api/v1/auth/change-password`, `POST /api/v1/auth/change-email` |
 
 Navigation and actions follow the API's access policy
 (`internal/auth/roles.go`, mirrored in `src/lib/permissions.ts`), so a nurse
@@ -41,6 +41,13 @@ of digits as `telecom`, and everything else as `family`.
   was active in the last 30 minutes. An idle session is allowed to expire.
 - Any 401 from an authenticated request signs the user out and returns them
   to the sign-in page, which then sends them back to where they were.
+- Changing your password (`/profile/password`) or email address
+  (`/profile/email`) signs out your other sessions, because the API revokes
+  every older token. This session continues: the API returns a new token and
+  the auth store switches to it (`applySession`). The same happens when an
+  administrator changes their own email address on the user edit page
+  (`applyUserUpdate`); changing someone else's address signs that user out
+  everywhere.
 
 ### Errors
 

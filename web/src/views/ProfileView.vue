@@ -28,6 +28,7 @@ onMounted(async () => {
   <div class="max-w-3xl">
     <PageHeader title="Profile" description="Your account details. An administrator manages your roles.">
       <template #actions>
+        <RouterLink to="/profile/email" class="btn btn-secondary"><AppIcon name="user" class="size-4" /> Change email</RouterLink>
         <RouterLink to="/profile/password" class="btn btn-secondary"><AppIcon name="key" class="size-4" /> Change password</RouterLink>
       </template>
     </PageHeader>

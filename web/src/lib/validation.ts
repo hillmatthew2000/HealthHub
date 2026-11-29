@@ -20,6 +20,21 @@ export function isEmail(s: string): boolean {
   return EMAIL_RE.test(s.trim())
 }
 
+export const EMAIL_MAX = 254
+
+/** Mirrors validate:"required,email,max=254" on the trimmed address. */
+export function emailProblem(s: string): string | undefined {
+  const v = s.trim()
+  if (!v) return 'is required'
+  if (!isEmail(v) || charLength(v) > EMAIL_MAX) return 'must be a valid email address'
+  return undefined
+}
+
+/** Compares addresses the way the API stores them: trimmed and lower-cased. */
+export function sameEmail(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(s: string): boolean {

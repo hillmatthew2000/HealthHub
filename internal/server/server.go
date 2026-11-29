@@ -35,7 +35,7 @@ type RateLimit struct {
 	// PerMinute applies to every API request.
 	PerMinute int
 	// AuthPerMinute additionally applies to the endpoints that check a
-	// password: login, registration and password changes.
+	// password: login, registration, and password and email changes.
 	AuthPerMinute int
 }
 
@@ -115,13 +115,13 @@ func New(opts Options, deps Deps) (*gin.Engine, error) {
 	r.GET("/health/ready", handlers.ReadinessCheck(deps.DB, opts.Version))
 	r.GET("/health", handlers.ReadinessCheck(deps.DB, opts.Version))
 
-	authHandler := handlers.NewAuthHandler(deps.Users, deps.Tokens, deps.Passwords, opts.AllowRegistration)
+	authHandler := handlers.NewAuthHandler(deps.Users, deps.Tokens, deps.Passwords, deps.Audit, opts.AllowRegistration)
 	patientHandler := handlers.NewPatientHandler(deps.Patients, deps.Audit, opts.Paging)
 	observationHandler := handlers.NewObservationHandler(deps.Observations, deps.Patients, deps.Audit, opts.Paging)
-	userHandler := handlers.NewUserHandler(deps.Users, deps.Passwords, deps.Audit, opts.Paging)
+	userHandler := handlers.NewUserHandler(deps.Users, deps.Passwords, deps.Tokens, deps.Audit, opts.Paging)
 
 	// Password checks get their own, stricter limit to slow down password
-	// guessing; it is shared by the three endpoints.
+	// guessing; it is shared by every endpoint that checks a password.
 	authLimit := limit(opts.RateLimit.AuthPerMinute, "authentication")
 
 	api := r.Group("/api/v1")
@@ -130,12 +130,16 @@ func New(opts Options, deps Deps) (*gin.Engine, error) {
 	api.POST("/auth/register", authLimit, authHandler.Register)
 
 	protected := api.Group("")
-	protected.Use(auth.Authenticate(deps.Tokens))
+	// Authenticate re-reads the account on every request, so tokens for
+	// deactivated accounts and tokens issued before a password or email
+	// change are rejected.
+	protected.Use(auth.Authenticate(deps.Tokens, handlers.AccountLookup{Users: deps.Users}))
 
 	authRoutes := protected.Group("/auth")
 	authRoutes.POST("/refresh", authHandler.RefreshToken)
 	authRoutes.GET("/profile", authHandler.GetProfile)
 	authRoutes.POST("/change-password", authLimit, authHandler.ChangePassword)
+	authRoutes.POST("/change-email", authLimit, authHandler.ChangeEmail)
 
 	can := auth.Require
 	patients := protected.Group("/patients")

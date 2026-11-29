@@ -40,8 +40,11 @@ func TestLoginIsRateLimited(t *testing.T) {
 	if w.Header().Get("Retry-After") == "" {
 		t.Error("429 without Retry-After")
 	}
-	// Registration shares the budget.
+	// Registration and email changes share the budget.
 	wantProblem(t, e.from("192.0.2.1:1000", http.MethodPost, "/api/v1/auth/register", "", map[string]string{}),
+		http.StatusTooManyRequests, problem.CodeRateLimited)
+	wantProblem(t, e.from("192.0.2.1:1000", http.MethodPost, "/api/v1/auth/change-email", e.token(u),
+		map[string]string{"currentPassword": testPassword, "newEmail": "other@example.org"}),
 		http.StatusTooManyRequests, problem.CodeRateLimited)
 
 	// Other clients and other endpoints are unaffected.

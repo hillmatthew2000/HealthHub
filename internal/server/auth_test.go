@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hillmatthew2000/HealthHub/internal/auth"
+	"github.com/hillmatthew2000/HealthHub/internal/handlers"
 	"github.com/hillmatthew2000/HealthHub/internal/models"
 	"github.com/hillmatthew2000/HealthHub/internal/problem"
 )
@@ -158,7 +159,7 @@ func TestAuthenticationRequired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forged, _, err := other.Issue(auth.Principal{UserID: u.ID, Roles: []auth.Role{auth.RoleAdmin}})
+	forged, _, err := other.Issue(auth.Principal{UserID: u.ID, Roles: []auth.Role{auth.RoleAdmin}, TokenVersion: u.TokenVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,10 +226,38 @@ func TestProfileAndRefresh(t *testing.T) {
 	}
 }
 
+// wantRevoked checks that tok is rejected on authenticated routes,
+// including refresh, in the same opaque way as any other invalid token.
+func wantRevoked(t *testing.T, e *env, tok string) {
+	t.Helper()
+	for _, r := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/auth/profile"},
+		{http.MethodPost, "/api/v1/auth/refresh"},
+		{http.MethodGet, "/api/v1/patients"},
+	} {
+		w := e.do(r.method, r.path, tok, nil)
+		p := wantProblem(t, w, http.StatusUnauthorized, problem.CodeInvalidToken)
+		if p.Detail != "The access token is invalid or has expired." {
+			t.Errorf("%s %s: detail = %q", r.method, r.path, p.Detail)
+		}
+	}
+}
+
+// wantUsable checks that tok is accepted on authenticated routes and
+// returns the caller's profile.
+func wantUsable(t *testing.T, e *env, tok string) models.UserInfo {
+	t.Helper()
+	w := e.do(http.MethodGet, "/api/v1/auth/profile", tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	wantStatus(t, e.do(http.MethodGet, "/api/v1/patients", tok, nil), http.StatusOK)
+	return decode[models.UserInfo](t, w)
+}
+
 func TestChangePassword(t *testing.T) {
 	e := newEnv(t)
 	u := e.addUser("doc@example.org", auth.RolePractitioner)
 	tok := e.token(u)
+	otherSession := login(e, u.Email, testPassword).Token
 	const newPassword = "a much longer passphrase"
 
 	w := e.do(http.MethodPost, "/api/v1/auth/change-password", tok,
@@ -240,14 +269,166 @@ func TestChangePassword(t *testing.T) {
 		map[string]string{"currentPassword": testPassword, "newPassword": "short"})
 	p = wantProblem(t, w, http.StatusUnprocessableEntity, problem.CodeValidationFailed)
 	wantFields(t, p, "newPassword")
+	// Failed attempts change nothing, so the token still works.
+	wantUsable(t, e, tok)
+	audits := e.audit.count()
 
 	w = e.do(http.MethodPost, "/api/v1/auth/change-password", tok,
 		map[string]string{"currentPassword": testPassword, "newPassword": newPassword})
-	wantStatus(t, w, http.StatusNoContent)
+	wantStatus(t, w, http.StatusOK)
+	resp := decode[models.AuthResponse](t, w)
+	if resp.User.ID != u.ID || resp.Token == "" || resp.ExpiresAt.IsZero() {
+		t.Fatalf("response = %+v", resp)
+	}
+	if strings.Contains(w.Body.String(), "tokenVersion") || strings.Contains(w.Body.String(), "passwordHash") {
+		t.Errorf("response exposes internal fields: %s", w.Body.String())
+	}
+	if ev, _ := e.audit.last(); e.audit.count() != audits+1 || ev.Action != string(handlers.ActionUpdate) ||
+		ev.ResourceType != "user" || ev.ResourceIDs[0] != u.ID || ev.ActorID != u.ID {
+		t.Errorf("audit event = %+v", ev)
+	}
 
-	login(e, u.Email, newPassword)
+	// Every session issued before the change is signed out, including the
+	// one that made it; the token in the response carries on.
+	wantRevoked(t, e, tok)
+	wantRevoked(t, e, otherSession)
+	wantUsable(t, e, resp.Token)
+	wantStatus(t, e.do(http.MethodPost, "/api/v1/auth/refresh", resp.Token, nil), http.StatusOK)
+
+	wantUsable(t, e, login(e, u.Email, newPassword).Token)
 	w = e.do(http.MethodPost, "/api/v1/auth/login", "", map[string]string{"email": u.Email, "password": testPassword})
 	wantProblem(t, w, http.StatusUnauthorized, problem.CodeInvalidCredentials)
+}
+
+func TestChangeEmail(t *testing.T) {
+	const path = "/api/v1/auth/change-email"
+	body := func(password, email string) map[string]string {
+		return map[string]string{"currentPassword": password, "newEmail": email}
+	}
+
+	t.Run("rejections", func(t *testing.T) {
+		e := newEnv(t)
+		u := e.addUser("doc@example.org", auth.RolePractitioner)
+		e.addUser("taken@example.org", auth.RoleNurse)
+		tok := e.token(u)
+
+		tests := []struct {
+			name   string
+			body   any
+			status int
+			code   string
+			fields []string
+		}{
+			{name: "wrong password", body: body("not the password", "new@example.org"),
+				status: http.StatusUnprocessableEntity, code: problem.CodeValidationFailed, fields: []string{"currentPassword"}},
+			{name: "invalid email", body: body(testPassword, "not-an-email"),
+				status: http.StatusUnprocessableEntity, code: problem.CodeValidationFailed, fields: []string{"newEmail"}},
+			{name: "missing fields", body: map[string]string{},
+				status: http.StatusUnprocessableEntity, code: problem.CodeValidationFailed, fields: []string{"currentPassword", "newEmail"}},
+			{name: "email too long", body: body(testPassword, strings.Repeat("a", 250)+"@example.org"),
+				status: http.StatusUnprocessableEntity, code: problem.CodeValidationFailed, fields: []string{"newEmail"}},
+			{name: "same email", body: body(testPassword, "Doc@Example.ORG"),
+				status: http.StatusUnprocessableEntity, code: problem.CodeValidationFailed, fields: []string{"newEmail"}},
+			{name: "duplicate email", body: body(testPassword, "taken@example.org"),
+				status: http.StatusConflict, code: problem.CodeConflict},
+			{name: "duplicate email in another case", body: body(testPassword, "TAKEN@Example.org"),
+				status: http.StatusConflict, code: problem.CodeConflict},
+			{name: "malformed JSON", body: `{"newEmail":`,
+				status: http.StatusBadRequest, code: problem.CodeInvalidRequest},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				p := wantProblem(t, e.do(http.MethodPost, path, tok, tt.body), tt.status, tt.code)
+				if tt.fields != nil {
+					wantFields(t, p, tt.fields...)
+				}
+				if tt.status == http.StatusConflict && p.Detail != "An account with this email address already exists." {
+					t.Errorf("detail = %q", p.Detail)
+				}
+			})
+		}
+		if e.audit.count() != 0 {
+			t.Errorf("rejected changes were audited: %d events", e.audit.count())
+		}
+		// Nothing changed, so the token still works.
+		if got := wantUsable(t, e, tok); got.Email != "doc@example.org" {
+			t.Errorf("email changed to %q", got.Email)
+		}
+	})
+
+	t.Run("unauthenticated", func(t *testing.T) {
+		e := newEnv(t)
+		wantProblem(t, e.do(http.MethodPost, path, "", body(testPassword, "new@example.org")),
+			http.StatusUnauthorized, problem.CodeUnauthorized)
+	})
+
+	t.Run("deactivated account", func(t *testing.T) {
+		e := newEnv(t)
+		u := e.addUser("gone@example.org", auth.RoleNurse)
+		tok := e.token(u)
+		active := false
+		if _, err := e.users.Update(t.Context(), mustUUID(t, u.ID), storeUpdate(nil, &active)); err != nil {
+			t.Fatal(err)
+		}
+		wantProblem(t, e.do(http.MethodPost, path, tok, body(testPassword, "new@example.org")),
+			http.StatusUnauthorized, problem.CodeInvalidToken)
+		if got, _ := e.users.Get(t.Context(), mustUUID(t, u.ID)); got.Email != "gone@example.org" {
+			t.Errorf("email changed to %q", got.Email)
+		}
+	})
+
+	t.Run("success", func(t *testing.T) {
+		e := newEnv(t)
+		u := e.addUser("doc@example.org", auth.RolePractitioner)
+		tok := e.token(u)
+		otherSession := login(e, u.Email, testPassword).Token
+
+		w := e.do(http.MethodPost, path, tok, body(testPassword, "New.Address@Example.ORG"))
+		wantStatus(t, w, http.StatusOK)
+		resp := decode[models.AuthResponse](t, w)
+		if resp.User.ID != u.ID || resp.User.Email != "new.address@example.org" || resp.Token == "" {
+			t.Fatalf("response = %+v", resp)
+		}
+		stored, _ := e.users.Get(t.Context(), mustUUID(t, u.ID))
+		if stored.Email != "new.address@example.org" {
+			t.Errorf("stored email = %q, want it lower-cased", stored.Email)
+		}
+		if ev, _ := e.audit.last(); ev.Action != string(handlers.ActionUpdate) || ev.ResourceType != "user" ||
+			ev.ResourceIDs[0] != u.ID || ev.ActorID != u.ID {
+			t.Errorf("audit event = %+v", ev)
+		}
+		p, err := e.tokens.Verify(resp.Token)
+		if err != nil || p.Email != "new.address@example.org" {
+			t.Errorf("new token principal = %+v, %v", p, err)
+		}
+
+		wantRevoked(t, e, tok)
+		wantRevoked(t, e, otherSession)
+		wantUsable(t, e, resp.Token)
+
+		// Sign in works with the new address only.
+		wantUsable(t, e, login(e, "new.address@example.org", testPassword).Token)
+		wantProblem(t, e.do(http.MethodPost, "/api/v1/auth/login", "",
+			map[string]string{"email": "doc@example.org", "password": testPassword}),
+			http.StatusUnauthorized, problem.CodeInvalidCredentials)
+	})
+}
+
+func TestRefreshKeepsTokenVersion(t *testing.T) {
+	e := newEnv(t)
+	u := e.addUser("lab@example.org", auth.RoleLabTech)
+	tok := e.token(u)
+	w := e.do(http.MethodPost, "/api/v1/auth/refresh", tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	refreshed := decode[models.AuthResponse](t, w).Token
+	wantUsable(t, e, refreshed)
+
+	// A password change revokes refreshed tokens too.
+	w = e.do(http.MethodPost, "/api/v1/auth/change-password", refreshed,
+		map[string]string{"currentPassword": testPassword, "newPassword": "a much longer passphrase"})
+	wantStatus(t, w, http.StatusOK)
+	wantRevoked(t, e, tok)
+	wantRevoked(t, e, refreshed)
 }
 
 func TestStoreFailureIsOpaque(t *testing.T) {

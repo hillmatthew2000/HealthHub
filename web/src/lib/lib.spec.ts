@@ -5,7 +5,8 @@ import { safeRedirect } from '@/router'
 import { can } from './permissions'
 import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm, validatePatientForm } from './patientForm'
 import { emptyObservationForm, formToObservationInput, observationToForm, validateObservationForm } from './observationForm'
-import { fieldError, isIsoDate, passwordProblem } from './validation'
+import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
+import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
 import { isAbnormal, observationValue, patientName } from './format'
 
 describe('permissions mirror internal/auth/roles.go', () => {
@@ -63,6 +64,16 @@ describe('validation', () => {
     expect(passwordProblem('a'.repeat(72))).toBeUndefined()
     expect(passwordProblem('a'.repeat(73))).toMatch(/at most 72 characters/)
     expect(passwordProblem('é'.repeat(40))).toMatch(/bytes/)
+  })
+
+  it('checks email addresses like the API', () => {
+    expect(emailProblem('')).toBe('is required')
+    expect(emailProblem('   ')).toBe('is required')
+    expect(emailProblem('not-an-email')).toMatch(/valid email/)
+    expect(emailProblem('a'.repeat(250) + '@example.org')).toMatch(/valid email/)
+    expect(emailProblem(' a@example.org ')).toBeUndefined()
+    expect(sameEmail(' A@Example.ORG', 'a@example.org')).toBe(true)
+    expect(sameEmail('a@example.org', 'b@example.org')).toBe(false)
   })
 
   it('checks real calendar dates', () => {
@@ -201,5 +212,46 @@ describe('observation form', () => {
     expect(validateObservationForm(f)).toEqual({})
     const input = formToObservationInput(f)
     expect(input).toMatchObject({ status: 'final', subject: { reference: `Patient/${PID}` }, code: { text: 'Heart rate' }, valueQuantity: { value: 72 } })
+  })
+})
+
+describe('change email form', () => {
+  const current = 'nora@example.org'
+  const filled = { currentPassword: 'correct horse battery', newEmail: 'Nora.New@Example.org', confirmEmail: 'nora.new@example.org' }
+
+  it('starts empty and requires every field', () => {
+    expect(validateChangeEmailForm(emptyChangeEmailForm(), current)).toEqual({
+      currentPassword: 'is required',
+      newEmail: 'is required',
+    })
+  })
+
+  it('accepts a valid change, comparing the confirmation case-insensitively', () => {
+    expect(validateChangeEmailForm(filled, current)).toEqual({})
+  })
+
+  it('rejects an invalid address', () => {
+    expect(validateChangeEmailForm({ ...filled, newEmail: 'nora', confirmEmail: 'nora' }, current)).toEqual({
+      newEmail: 'must be a valid email address',
+    })
+  })
+
+  it('rejects the current address in any case', () => {
+    expect(validateChangeEmailForm({ ...filled, newEmail: ' NORA@example.org', confirmEmail: 'nora@example.org' }, current)).toEqual({
+      newEmail: 'must differ from the current email address',
+    })
+  })
+
+  it('rejects a confirmation that does not match', () => {
+    expect(validateChangeEmailForm({ ...filled, confirmEmail: 'other@example.org' }, current)).toEqual({
+      confirmEmail: 'does not match the new email address',
+    })
+  })
+
+  it('builds the request with the API field names and a trimmed address', () => {
+    expect(changeEmailRequest({ ...filled, newEmail: ' Nora.New@Example.org ' })).toEqual({
+      currentPassword: 'correct horse battery',
+      newEmail: 'Nora.New@Example.org',
+    })
   })
 })

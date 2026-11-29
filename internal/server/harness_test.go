@@ -120,10 +120,10 @@ func (e *env) addUser(email string, roles ...auth.Role) *models.User {
 	return u
 }
 
-// token returns a bearer token for u.
+// token returns a bearer token for u, carrying u's token version.
 func (e *env) token(u *models.User) string {
 	e.t.Helper()
-	p := auth.Principal{UserID: u.ID, Email: u.Email}
+	p := auth.Principal{UserID: u.ID, Email: u.Email, TokenVersion: u.TokenVersion}
 	for _, r := range u.Roles {
 		p.Roles = append(p.Roles, auth.Role(r))
 	}
