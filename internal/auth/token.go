@@ -23,6 +23,10 @@ type Principal struct {
 	UserID string
 	Email  string
 	Roles  []Role
+	// TokenVersion is the account's token version when the token was
+	// issued. Authenticate rejects the token once the account's version has
+	// moved on (after a password or email change).
+	TokenVersion int
 }
 
 // Can reports whether the principal may perform action on resource.
@@ -32,8 +36,9 @@ func (p Principal) Can(resource Resource, action Action) bool {
 
 // claims is the JWT payload.
 type claims struct {
-	Email string `json:"email"`
-	Roles []Role `json:"roles"`
+	Email        string `json:"email"`
+	Roles        []Role `json:"roles"`
+	TokenVersion int    `json:"tokenVersion"`
 	jwt.RegisteredClaims
 }
 
@@ -85,11 +90,15 @@ func (m *TokenManager) Issue(p Principal) (token string, expiresAt time.Time, er
 	if p.UserID == "" {
 		return "", time.Time{}, errors.New("auth: principal has no user ID")
 	}
+	if p.TokenVersion < 1 {
+		return "", time.Time{}, errors.New("auth: principal has no token version")
+	}
 	now := m.now().UTC().Truncate(time.Second)
 	expiresAt = now.Add(m.cfg.TTL)
 	c := claims{
-		Email: p.Email,
-		Roles: p.Roles,
+		Email:        p.Email,
+		Roles:        p.Roles,
+		TokenVersion: p.TokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        uuid.NewString(),
 			Subject:   p.UserID,
@@ -123,5 +132,5 @@ func (m *TokenManager) Verify(token string) (Principal, error) {
 			roles = append(roles, r)
 		}
 	}
-	return Principal{UserID: c.Subject, Email: c.Email, Roles: roles}, nil
+	return Principal{UserID: c.Subject, Email: c.Email, Roles: roles, TokenVersion: c.TokenVersion}, nil
 }

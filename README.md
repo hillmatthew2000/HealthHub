@@ -299,8 +299,17 @@ POST /api/v1/auth/login            # Sign in; returns token, expiresAt and user
 POST /api/v1/auth/register         # Self-registration; 403 unless ALLOW_REGISTRATION=true
 POST /api/v1/auth/refresh          # Exchange a valid token for a new one
 GET  /api/v1/auth/profile          # Current user
-POST /api/v1/auth/change-password  # Body: currentPassword, newPassword (12 to 72 characters)
+POST /api/v1/auth/change-password  # Body: currentPassword, newPassword (12 to 72 characters); returns token, expiresAt and user
+POST /api/v1/auth/change-email     # Body: currentPassword, newEmail; returns token, expiresAt and user
 ```
+
+Tokens carry the account's token version. Changing the password or the email
+address (yourself, or an administrator through `PATCH /api/v1/users/{id}`)
+increments it, which signs out every other session of that account: older
+tokens get 401 on every authenticated route, including refresh. The current
+session continues because these endpoints return a new token, which the
+caller should use from then on. `change-password` used to answer 204 with no
+body; it now answers 200 with the new token.
 
 #### Patients
 ```bash
@@ -326,7 +335,7 @@ DELETE /api/v1/observations/{id}  # Delete observation
 GET   /api/v1/users         # List accounts
 POST  /api/v1/users         # Create an account with roles
 GET   /api/v1/users/{id}    # Get account
-PATCH /api/v1/users/{id}    # Change roles or active status
+PATCH /api/v1/users/{id}    # Change roles, email or active status; returns { user, token?, expiresAt? }
 GET   /api/v1/audit-events  # Audit trail; filters: actor, resource, resourceType, from, to
 ```
 

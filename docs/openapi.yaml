@@ -19,11 +19,18 @@ info:
     ```
     Authorization: Bearer <your-jwt-token>
     ```
+
+    Each token carries the account's token version. Changing the password or
+    the email address increments it, which signs out every existing session
+    of that account: older tokens are rejected with 401 (code invalid_token)
+    on every authenticated route, including refresh. The endpoints that make
+    such a change return a new token, so the caller's current session
+    continues.
     
     ## Rate Limiting
     Requests are rate limited per client IP: 300 per minute for the API
-    (RATE_LIMIT_RPM) and 10 per minute for login, registration and password
-    changes (AUTH_RATE_LIMIT_RPM). Limited requests get 429.
+    (RATE_LIMIT_RPM) and 10 per minute for login, registration, and password
+    and email changes (AUTH_RATE_LIMIT_RPM). Limited requests get 429.
 
     ## Errors
     Errors are RFC 9457 problem details (application/problem+json) with a
@@ -203,6 +210,11 @@ paths:
       tags:
         - Authentication
       summary: Change password
+      description: |
+        Change the signed-in user's password. This signs out every existing
+        session of the account, including the token used for this request,
+        so the response carries a new token for the caller to use from now
+        on.
       operationId: changePassword
       security:
         - BearerAuth: []
@@ -225,10 +237,62 @@ paths:
                   maxLength: 72
                   description: 12 to 72 characters and at most 72 bytes (bcrypt limit).
       responses:
-        '204':
-          description: Password changed
+        '200':
+          description: Password changed. Use the new token; older ones are revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/change-email:
+    post:
+      tags:
+        - Authentication
+      summary: Change email address
+      description: |
+        Change the signed-in user's email address after confirming the
+        current password. The address is trimmed and lower-cased before it is
+        stored. Like a password change this signs out every existing session
+        of the account, so the response carries a new token for the caller to
+        use from now on. A wrong password, or an address equal to the current
+        one, is refused with 422; an address another account uses is refused
+        with 409.
+      operationId: changeEmail
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newEmail]
+              properties:
+                currentPassword:
+                  type: string
+                  format: password
+                  maxLength: 1024
+                newEmail:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '200':
+          description: Email address changed. Use the new token; older ones are revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -764,10 +828,16 @@ paths:
     patch:
       tags:
         - Users
-      summary: Change roles or active status
+      summary: Change roles, email address or active status
       description: |
-        Set roles, active, or both. Changes apply to new tokens. A change that
-        would leave no active administrator is refused with 409.
+        Set any combination of roles, active and email. Role changes apply to
+        new tokens. A change that would leave no active administrator is
+        refused with 409, as is an email address another account uses.
+
+        Changing the email address signs out every session of that account.
+        When administrators change their own address, the response also
+        carries a new token and its expiry so their current session
+        continues; otherwise only the updated account is returned.
       operationId: updateUser
       security:
         - BearerAuth: []
@@ -786,13 +856,18 @@ paths:
                     $ref: '#/components/schemas/Role'
                 active:
                   type: boolean
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                  description: Trimmed and lower-cased before it is stored.
       responses:
         '200':
-          description: Updated account
+          description: Updated account, with a new token for an administrator who changed their own email address
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UpdateUserResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1019,6 +1094,22 @@ components:
           format: date-time
         user:
           $ref: '#/components/schemas/User'
+
+    UpdateUserResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        token:
+          type: string
+          description: |
+            Present only when administrators changed their own email address.
+            Their previous token is revoked; use this one instead.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Expiry of token. Present only with token.
 
     AuditEvent:
       type: object
@@ -1693,7 +1784,7 @@ components:
                 message: is required
 
     Unauthorized:
-      description: Missing, invalid or expired token, or wrong credentials
+      description: Missing, invalid, expired or revoked token, or wrong credentials
       content:
         application/problem+json:
           schema:

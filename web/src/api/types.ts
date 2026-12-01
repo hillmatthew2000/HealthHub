@@ -69,6 +69,11 @@ export interface ChangePasswordRequest {
   newPassword: string
 }
 
+export interface ChangeEmailRequest {
+  currentPassword: string
+  newEmail: string
+}
+
 export interface CreateUserRequest {
   email: string
   password: string
@@ -80,6 +85,18 @@ export interface CreateUserRequest {
 export interface UpdateUserRequest {
   roles?: Role[]
   active?: boolean
+  email?: string
+}
+
+/**
+ * PATCH /users/:id result. token and expiresAt are set only when an
+ * administrator changed their own email address: that revokes their current
+ * token, so the session must switch to the new one.
+ */
+export interface UpdateUserResponse {
+  user: UserInfo
+  token?: string
+  expiresAt?: string
 }
 
 // FHIR-inspired resources

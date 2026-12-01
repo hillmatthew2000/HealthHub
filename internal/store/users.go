@@ -23,7 +23,7 @@ func NewUsers(db DB) *Users {
 }
 
 const userColumns = `id, email, password_hash, first_name, last_name, roles, active,
-	last_login_at, created_at, updated_at, created_by`
+	last_login_at, created_at, updated_at, created_by, token_version`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var (
@@ -32,7 +32,7 @@ func scanUser(row pgx.Row) (*models.User, error) {
 		createdBy *uuid.UUID
 	)
 	err := row.Scan(&id, &u.Email, &u.PasswordHash, &u.FirstName, &u.LastName, &u.Roles, &u.Active,
-		&u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &createdBy)
+		&u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &createdBy, &u.TokenVersion)
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -56,14 +56,17 @@ func (r *Users) Create(ctx context.Context, u *models.User) error {
 	if roles == nil {
 		roles = []string{}
 	}
-	_, err = r.db.Exec(ctx, `
+	var tokenVersion int
+	err = r.db.QueryRow(ctx, `
 		INSERT INTO users (id, email, password_hash, first_name, last_name, roles, active,
 		                   created_at, updated_at, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)`,
-		id, u.Email, u.PasswordHash, u.FirstName, u.LastName, roles, u.Active, now, createdBy)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
+		RETURNING token_version`,
+		id, u.Email, u.PasswordHash, u.FirstName, u.LastName, roles, u.Active, now, createdBy).Scan(&tokenVersion)
 	if err != nil {
 		return mapError(err)
 	}
+	u.TokenVersion = tokenVersion
 	u.ID, u.Roles, u.CreatedAt, u.UpdatedAt = id.String(), roles, now, now
 	return nil
 }
@@ -101,16 +104,20 @@ func (r *Users) List(ctx context.Context, page Page) ([]models.User, int, error)
 	return users, total, mapError(rows.Err())
 }
 
-// UserUpdate lists the fields an administrator may change. Nil fields are
-// left as they are.
+// UserUpdate lists the fields that may be changed after an account is
+// created. Nil fields are left as they are. Email must already be
+// normalised; changing it increments the token version, which invalidates
+// the account's existing tokens.
 type UserUpdate struct {
 	Roles  *[]string
 	Active *bool
+	Email  *string
 }
 
 // Update applies upd to the user and returns the updated row. It returns
-// ErrLastAdmin, and changes nothing, if the update would demote or
-// deactivate the only remaining active administrator.
+// ErrConflict if the new email address is taken, and ErrLastAdmin, changing
+// nothing, if the update would demote or deactivate the only remaining
+// active administrator.
 func (r *Users) Update(ctx context.Context, id uuid.UUID, upd UserUpdate) (*models.User, error) {
 	var roles []string
 	if upd.Roles != nil {
@@ -132,14 +139,19 @@ func (r *Users) Update(ctx context.Context, id uuid.UUID, upd UserUpdate) (*mode
 		if err != nil {
 			return mapError(err)
 		}
+		// Every SET expression sees the row as it was before the update, so
+		// the version only moves when the address actually changes.
 		u, err := scanUser(tx.QueryRow(ctx, `
 			UPDATE users SET
-				roles      = CASE WHEN $2::boolean THEN $3::text[] ELSE roles END,
-				active     = COALESCE($4, active),
-				updated_at = $5
+				roles         = CASE WHEN $2::boolean THEN $3::text[] ELSE roles END,
+				active        = COALESCE($4, active),
+				email         = COALESCE($6::text, email),
+				token_version = CASE WHEN $6::text IS NOT NULL AND $6::text <> email
+				                     THEN token_version + 1 ELSE token_version END,
+				updated_at    = $5
 			WHERE id = $1
 			RETURNING `+userColumns,
-			id, upd.Roles != nil, roles, upd.Active, r.now().UTC()))
+			id, upd.Roles != nil, roles, upd.Active, r.now().UTC(), upd.Email))
 		if err != nil {
 			return err
 		}
@@ -161,17 +173,15 @@ func (r *Users) Update(ctx context.Context, id uuid.UUID, upd UserUpdate) (*mode
 	return user, nil
 }
 
-// SetPassword replaces the user's password hash.
-func (r *Users) SetPassword(ctx context.Context, id uuid.UUID, hash string) error {
-	tag, err := r.db.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1`,
-		id, hash, r.now().UTC())
-	if err != nil {
-		return mapError(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+// SetPassword replaces the user's password hash and increments the token
+// version in the same statement, so tokens issued before the change stop
+// working. It returns the updated row.
+func (r *Users) SetPassword(ctx context.Context, id uuid.UUID, hash string) (*models.User, error) {
+	return scanUser(r.db.QueryRow(ctx, `
+		UPDATE users SET password_hash = $2, token_version = token_version + 1, updated_at = $3
+		WHERE id = $1
+		RETURNING `+userColumns,
+		id, hash, r.now().UTC()))
 }
 
 // RecordLogin stores the time of a successful login.

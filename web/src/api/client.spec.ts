@@ -127,12 +127,44 @@ describe('ApiClient', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('http://api.test/api/v1/patients/a%2Fb/observations?status=final&from=2026-01-01')
   })
 
-  it('uses PATCH for user updates', async () => {
+  it('uses PATCH for user updates and returns the response envelope', async () => {
     const { api, fetchMock } = setup()
-    fetchMock.mockResolvedValue(json(200, {}))
-    await api.users.update('u1', { active: false })
+    const user = { id: 'u1', email: 'new@example.org', firstName: 'A', lastName: 'B', roles: [], active: true, createdAt: '2026-01-01T00:00:00Z' }
+    fetchMock.mockResolvedValue(json(200, { user }))
+    const resp = await api.users.update('u1', { active: false, email: 'new@example.org' })
     expect(fetchMock.mock.calls[0]![1]?.method).toBe('PATCH')
-    expect(fetchMock.mock.calls[0]![1]?.body).toBe('{"active":false}')
+    expect(fetchMock.mock.calls[0]![1]?.body).toBe('{"active":false,"email":"new@example.org"}')
+    expect(resp).toEqual({ user })
+    expect(resp.token).toBeUndefined()
+  })
+
+  it('posts email and password changes and returns the new session', async () => {
+    const { api, fetchMock } = setup()
+    const session = { token: 'fresh', expiresAt: '2030-01-01T00:00:00Z', user: { id: 'u1', email: 'new@example.org' } }
+    fetchMock.mockResolvedValueOnce(json(200, session))
+    await expect(api.auth.changeEmail({ currentPassword: 'pw', newEmail: 'new@example.org' })).resolves.toEqual(session)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('http://api.test/api/v1/auth/change-email')
+    expect(init?.method).toBe('POST')
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok')
+    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: 'pw', newEmail: 'new@example.org' })
+
+    fetchMock.mockResolvedValueOnce(json(200, session))
+    await expect(api.auth.changePassword({ currentPassword: 'pw', newPassword: 'a much longer passphrase' })).resolves.toEqual(session)
+    expect(fetchMock.mock.calls[1]![0]).toBe('http://api.test/api/v1/auth/change-password')
+    expect(fetchMock.mock.calls[1]![1]?.method).toBe('POST')
+  })
+
+  it('surfaces an email conflict as a 409 problem', async () => {
+    const { api, fetchMock } = setup()
+    fetchMock.mockResolvedValue(
+      json(409, { title: 'Conflict', status: 409, code: 'conflict', detail: 'An account with this email address already exists.' }, 'application/problem+json'),
+    )
+    await expect(api.auth.changeEmail({ currentPassword: 'pw', newEmail: 'taken@example.org' })).rejects.toMatchObject({
+      status: 409,
+      code: 'conflict',
+      message: 'An account with this email address already exists.',
+    })
   })
 })
 

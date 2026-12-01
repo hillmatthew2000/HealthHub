@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -28,7 +29,7 @@ func newTestManager(t *testing.T) *TokenManager {
 
 func TestTokenRoundTrip(t *testing.T) {
 	m := newTestManager(t)
-	in := Principal{UserID: "u-1", Email: "a@example.com", Roles: []Role{RoleNurse}}
+	in := Principal{UserID: "u-1", Email: "a@example.com", Roles: []Role{RoleNurse}, TokenVersion: 3}
 	tok, exp, err := m.Issue(in)
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
@@ -40,7 +41,7 @@ func TestTokenRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if got.UserID != in.UserID || got.Email != in.Email || len(got.Roles) != 1 || got.Roles[0] != RoleNurse {
+	if got.UserID != in.UserID || got.Email != in.Email || len(got.Roles) != 1 || got.Roles[0] != RoleNurse || got.TokenVersion != 3 {
 		t.Fatalf("principal = %+v, want %+v", got, in)
 	}
 }
@@ -49,7 +50,7 @@ func TestVerifyRejectsExpiredToken(t *testing.T) {
 	m := newTestManager(t)
 	issued := time.Now().Add(-2 * time.Hour)
 	m.now = func() time.Time { return issued }
-	tok, _, err := m.Issue(Principal{UserID: "u-1"})
+	tok, _, err := m.Issue(Principal{UserID: "u-1", TokenVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func TestVerifyRejectsForgedTokens(t *testing.T) {
 
 func TestVerifyDropsUnknownRoles(t *testing.T) {
 	m := newTestManager(t)
-	tok, _, _ := m.Issue(Principal{UserID: "u-1", Roles: []Role{"superuser", RoleNurse}})
+	tok, _, _ := m.Issue(Principal{UserID: "u-1", Roles: []Role{"superuser", RoleNurse}, TokenVersion: 1})
 	p, err := m.Verify(tok)
 	if err != nil {
 		t.Fatal(err)
@@ -224,13 +225,45 @@ func TestBearerToken(t *testing.T) {
 	}
 }
 
+// fakeAccounts serves account state from a map. Setting err makes every
+// lookup fail.
+type fakeAccounts struct {
+	byID map[string]Account
+	err  error
+}
+
+func (f fakeAccounts) Account(_ context.Context, userID string) (Account, error) {
+	if f.err != nil {
+		return Account{}, f.err
+	}
+	a, ok := f.byID[userID]
+	if !ok {
+		return Account{}, ErrUnknownAccount
+	}
+	return a, nil
+}
+
 func TestMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	m := newTestManager(t)
-	nurseToken, _, _ := m.Issue(Principal{UserID: "nurse-1", Roles: []Role{RoleNurse}})
+	issue := func(id string, version int) string {
+		tok, _, err := m.Issue(Principal{UserID: id, Roles: []Role{RoleNurse}, TokenVersion: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	nurseToken := issue("nurse-1", 2)
+	staleToken := issue("nurse-1", 1)
+	inactiveToken := issue("gone-1", 1)
+	unknownToken := issue("nobody", 1)
+	accounts := fakeAccounts{byID: map[string]Account{
+		"nurse-1": {Active: true, TokenVersion: 2},
+		"gone-1":  {Active: false, TokenVersion: 1},
+	}}
 
 	r := gin.New()
-	g := r.Group("", Authenticate(m))
+	g := r.Group("", Authenticate(m, accounts))
 	g.GET("/patients", Require(ResourcePatients, ActionRead), func(c *gin.Context) {
 		p, _ := PrincipalFrom(c)
 		c.String(http.StatusOK, p.UserID)
@@ -246,6 +279,9 @@ func TestMiddleware(t *testing.T) {
 	}{
 		{"no header", http.MethodGet, "", http.StatusUnauthorized, problem.CodeUnauthorized},
 		{"bad token", http.MethodGet, "Bearer nope", http.StatusUnauthorized, problem.CodeInvalidToken},
+		{"stale token version", http.MethodGet, "Bearer " + staleToken, http.StatusUnauthorized, problem.CodeInvalidToken},
+		{"deactivated account", http.MethodGet, "Bearer " + inactiveToken, http.StatusUnauthorized, problem.CodeInvalidToken},
+		{"unknown account", http.MethodGet, "Bearer " + unknownToken, http.StatusUnauthorized, problem.CodeInvalidToken},
 		{"allowed", http.MethodGet, "Bearer " + nurseToken, http.StatusOK, ""},
 		{"forbidden", http.MethodDelete, "Bearer " + nurseToken, http.StatusForbidden, problem.CodeForbidden},
 	}
@@ -283,5 +319,35 @@ func TestMiddleware(t *testing.T) {
 				t.Error("missing WWW-Authenticate header")
 			}
 		})
+	}
+}
+
+func TestMiddlewareAccountLookupFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	m := newTestManager(t)
+	tok, _, err := m.Issue(Principal{UserID: "u-1", TokenVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	r.GET("/x", Authenticate(m, fakeAccounts{err: errors.New("connection reset: SELECT secret")}), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 (%s)", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "SELECT") {
+		t.Errorf("internal error leaked: %s", w.Body)
+	}
+}
+
+func TestIssueRequiresTokenVersion(t *testing.T) {
+	m := newTestManager(t)
+	if _, _, err := m.Issue(Principal{UserID: "u-1"}); err == nil {
+		t.Fatal("issued a token without a token version")
 	}
 }

@@ -1,12 +1,16 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/hillmatthew2000/HealthHub/internal/problem"
+	"github.com/hillmatthew2000/HealthHub/pkg/logger"
 )
 
 // Context keys set by Authenticate.
@@ -22,9 +26,28 @@ type TokenVerifier interface {
 	Verify(token string) (Principal, error)
 }
 
+// Account is the part of an account that decides whether tokens issued
+// for it are still accepted.
+type Account struct {
+	Active       bool
+	TokenVersion int
+}
+
+// ErrUnknownAccount is returned by an AccountLookup when the account a
+// token names no longer exists.
+var ErrUnknownAccount = errors.New("auth: unknown account")
+
+// AccountLookup loads the current state of the account a token was issued
+// for. It returns ErrUnknownAccount if there is no such account.
+type AccountLookup interface {
+	Account(ctx context.Context, userID string) (Account, error)
+}
+
 // Authenticate requires a valid bearer token and stores the principal in
-// the request context.
-func Authenticate(v TokenVerifier) gin.HandlerFunc {
+// the request context. The token must also still match its account: tokens
+// for deleted or deactivated accounts, and tokens issued before the
+// account's password or email address last changed, are rejected.
+func Authenticate(v TokenVerifier, accounts AccountLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := bearerToken(c.GetHeader("Authorization"))
 		if !ok {
@@ -35,14 +58,37 @@ func Authenticate(v TokenVerifier) gin.HandlerFunc {
 		}
 		p, err := v.Verify(token)
 		if err != nil {
-			c.Header("WWW-Authenticate", `Bearer realm="healthhub", error="invalid_token"`)
-			problem.Write(c, problem.New(http.StatusUnauthorized, problem.CodeInvalidToken,
-				"The access token is invalid or has expired."))
+			invalidToken(c)
+			return
+		}
+		acct, err := accounts.Account(c.Request.Context(), p.UserID)
+		switch {
+		case errors.Is(err, ErrUnknownAccount):
+			invalidToken(c)
+			return
+		case err != nil:
+			logger.Error("request failed",
+				zap.String("op", "load account for token"),
+				zap.String("request_id", c.GetString(problem.RequestIDKey)),
+				zap.Error(err),
+			)
+			problem.Write(c, problem.Internal())
+			return
+		case !acct.Active || acct.TokenVersion != p.TokenVersion:
+			invalidToken(c)
 			return
 		}
 		SetPrincipal(c, p)
 		c.Next()
 	}
+}
+
+// invalidToken rejects a bearer token without saying why, so a caller
+// cannot tell a forged token from a revoked one.
+func invalidToken(c *gin.Context) {
+	c.Header("WWW-Authenticate", `Bearer realm="healthhub", error="invalid_token"`)
+	problem.Write(c, problem.New(http.StatusUnauthorized, problem.CodeInvalidToken,
+		"The access token is invalid or has expired."))
 }
 
 // Require allows the request only if the principal may perform action on

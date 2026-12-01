@@ -96,6 +96,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ChangePasswordView.vue'),
         meta: { title: 'Change password' },
       },
+      {
+        path: 'profile/email',
+        name: 'change-email',
+        component: () => import('@/views/ChangeEmailView.vue'),
+        meta: { title: 'Change email' },
+      },
       { path: 'forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: 'No access' } },
       { path: ':rest(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Not found' } },
     ],

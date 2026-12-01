@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { type Errors, byteLength, charLength, fieldError, hasErrors, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -10,6 +11,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 
 const router = useRouter()
+const auth = useAuthStore()
 const toast = useToastStore()
 
 const form = reactive({ currentPassword: '', newPassword: '', confirm: '' })
@@ -48,9 +50,11 @@ async function submit(): Promise<void> {
   }
   saving.value = true
   try {
-    await api.auth.changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword })
+    // The change revokes every existing token, including this one; the
+    // response carries the token that keeps this session going.
+    auth.applySession(await api.auth.changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword }))
     form.currentPassword = form.newPassword = form.confirm = ''
-    toast.success('Password changed.')
+    toast.success('Password changed. Your other sessions have been signed out.')
     await router.push('/profile')
   } catch (e) {
     submitError.value = e

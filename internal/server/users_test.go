@@ -93,8 +93,8 @@ func TestUpdateUser(t *testing.T) {
 
 	w := e.do(http.MethodPatch, path, tok, map[string]any{"roles": []string{"practitioner", "lab-tech"}})
 	wantStatus(t, w, http.StatusOK)
-	if got := decode[models.UserInfo](t, w); strings.Join(got.Roles, ",") != "lab-tech,practitioner" || !got.Active {
-		t.Errorf("user = %+v", got)
+	if resp := decode[models.UpdateUserResponse](t, w); strings.Join(resp.User.Roles, ",") != "lab-tech,practitioner" || !resp.User.Active || resp.Token != "" {
+		t.Errorf("response = %+v", resp)
 	}
 	if ev, _ := e.audit.last(); ev.Action != string(handlers.ActionUpdate) || ev.ResourceIDs[0] != nurse.ID {
 		t.Errorf("audit event = %+v", ev)
@@ -102,7 +102,7 @@ func TestUpdateUser(t *testing.T) {
 
 	w = e.do(http.MethodPatch, path, tok, map[string]any{"active": false})
 	wantStatus(t, w, http.StatusOK)
-	if got := decode[models.UserInfo](t, w); got.Active || len(got.Roles) != 2 {
+	if got := decode[models.UpdateUserResponse](t, w).User; got.Active || len(got.Roles) != 2 {
 		t.Errorf("an update of active changed the roles: %+v", got)
 	}
 	// The deactivated account can no longer sign in.
@@ -111,6 +111,9 @@ func TestUpdateUser(t *testing.T) {
 
 	p := wantProblem(t, e.do(http.MethodPatch, path, tok, map[string]any{}), http.StatusUnprocessableEntity, problem.CodeValidationFailed)
 	wantFields(t, p, "body")
+	p = wantProblem(t, e.do(http.MethodPatch, path, tok, map[string]any{"email": "nope"}),
+		http.StatusUnprocessableEntity, problem.CodeValidationFailed)
+	wantFields(t, p, "email")
 	p = wantProblem(t, e.do(http.MethodPatch, path, tok, map[string]any{"roles": []string{"root"}}),
 		http.StatusUnprocessableEntity, problem.CodeValidationFailed)
 	wantFields(t, p, "roles[0]")
@@ -175,4 +178,74 @@ func TestReadsFailClosedWithoutAudit(t *testing.T) {
 		}
 	}
 	wantStatus(t, e.do(http.MethodPost, "/api/v1/patients", tok, patientBody()), http.StatusCreated)
+}
+
+func TestAdminUpdateEmail(t *testing.T) {
+	e := newEnv(t)
+	admin := e.addUser("admin@example.org", auth.RoleAdmin)
+	adminTok := e.token(admin)
+	nurse := e.addUser("nurse@example.org", auth.RoleNurse)
+	nurseTok := e.token(nurse)
+	e.addUser("taken@example.org", auth.RolePractitioner)
+	path := "/api/v1/users/" + nurse.ID
+
+	t.Run("conflict", func(t *testing.T) {
+		for _, email := range []string{"taken@example.org", "Taken@EXAMPLE.org", "admin@example.org"} {
+			p := wantProblem(t, e.do(http.MethodPatch, path, adminTok, map[string]any{"email": email}),
+				http.StatusConflict, problem.CodeConflict)
+			if p.Detail != "An account with this email address already exists." {
+				t.Errorf("detail = %q", p.Detail)
+			}
+		}
+		// The rejected change leaves the nurse signed in.
+		wantUsable(t, e, nurseTok)
+	})
+
+	t.Run("same address keeps sessions", func(t *testing.T) {
+		w := e.do(http.MethodPatch, path, adminTok, map[string]any{"email": "Nurse@Example.org"})
+		wantStatus(t, w, http.StatusOK)
+		if resp := decode[models.UpdateUserResponse](t, w); resp.User.Email != "nurse@example.org" || resp.Token != "" {
+			t.Errorf("response = %+v", resp)
+		}
+		wantUsable(t, e, nurseTok)
+	})
+
+	t.Run("another user", func(t *testing.T) {
+		w := e.do(http.MethodPatch, path, adminTok, map[string]any{"email": "Nurse.New@Example.org", "roles": []string{"nurse", "lab-tech"}})
+		wantStatus(t, w, http.StatusOK)
+		resp := decode[models.UpdateUserResponse](t, w)
+		if resp.User.Email != "nurse.new@example.org" || strings.Join(resp.User.Roles, ",") != "lab-tech,nurse" {
+			t.Errorf("user = %+v", resp.User)
+		}
+		if resp.Token != "" || resp.ExpiresAt != nil || strings.Contains(w.Body.String(), "token") {
+			t.Errorf("an edit of another user returned a token: %s", w.Body.String())
+		}
+		if ev, _ := e.audit.last(); ev.Action != string(handlers.ActionUpdate) || ev.ResourceIDs[0] != nurse.ID || ev.ActorID != admin.ID {
+			t.Errorf("audit event = %+v", ev)
+		}
+		// The nurse is signed out everywhere; the administrator is not.
+		wantRevoked(t, e, nurseTok)
+		wantStatus(t, e.do(http.MethodGet, "/api/v1/users", adminTok, nil), http.StatusOK)
+		wantUsable(t, e, adminTok)
+		login(e, "nurse.new@example.org", testPassword)
+	})
+
+	t.Run("own address", func(t *testing.T) {
+		otherSession := login(e, admin.Email, testPassword).Token
+		w := e.do(http.MethodPatch, "/api/v1/users/"+admin.ID, adminTok, map[string]any{"email": "Chief@Example.org"})
+		wantStatus(t, w, http.StatusOK)
+		resp := decode[models.UpdateUserResponse](t, w)
+		if resp.User.Email != "chief@example.org" || resp.Token == "" || resp.ExpiresAt == nil {
+			t.Fatalf("response = %+v", resp)
+		}
+		wantRevoked(t, e, adminTok)
+		wantRevoked(t, e, otherSession)
+		if got := wantUsable(t, e, resp.Token); got.Email != "chief@example.org" {
+			t.Errorf("profile email = %q", got.Email)
+		}
+		wantStatus(t, e.do(http.MethodGet, "/api/v1/users", resp.Token, nil), http.StatusOK)
+		w = e.do(http.MethodPost, "/api/v1/auth/refresh", resp.Token, nil)
+		wantStatus(t, w, http.StatusOK)
+		wantUsable(t, e, decode[models.AuthResponse](t, w).Token)
+	})
 }

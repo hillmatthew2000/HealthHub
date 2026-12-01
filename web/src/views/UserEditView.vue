@@ -5,8 +5,9 @@ import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { formatDateTime, userName } from '@/lib/format'
-import { type Errors, fieldError } from '@/lib/validation'
+import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
+import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RolePicker from '@/components/RolePicker.vue'
@@ -19,6 +20,7 @@ const toast = useToastStore()
 const user = ref<UserInfo | null>(null)
 const roles = ref<Role[]>([])
 const active = ref(true)
+const email = ref('')
 const loadError = ref<unknown>(null)
 const submitError = ref<unknown>(null)
 const errors = ref<Errors>({})
@@ -26,12 +28,17 @@ const saving = ref(false)
 
 const isSelf = computed(() => user.value?.id === auth.user?.id)
 const sameRoles = (a: Role[], b: Role[]) => [...a].sort().join() === [...b].sort().join()
-const dirty = computed(() => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active))
+const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user.value.email))
+const dirty = computed(
+  () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
+)
 
 function reset(u: UserInfo): void {
   user.value = u
   roles.value = [...u.roles]
   active.value = u.active
+  email.value = u.email
+  errors.value = {}
 }
 
 watch(
@@ -54,12 +61,26 @@ async function save(): Promise<void> {
   const body: UpdateUserRequest = {}
   if (!sameRoles(roles.value, user.value.roles)) body.roles = roles.value
   if (active.value !== user.value.active) body.active = active.value
+  if (emailChanged.value) {
+    const p = emailProblem(email.value)
+    if (p) errors.value = { email: p }
+    else body.email = email.value.trim()
+  }
+  if (hasErrors(errors.value)) return
   saving.value = true
   try {
-    const updated = await api.users.update(user.value.id, body)
-    reset(updated)
-    toast.success('User updated. Changes apply when the user next signs in or refreshes their session.')
-    if (updated.id === auth.user?.id) auth.setUser({ ...auth.user, ...updated })
+    const resp = await api.users.update(user.value.id, body)
+    // For the signed-in administrator this switches to the new token when
+    // their own email change revoked the old one.
+    auth.applyUserUpdate(resp)
+    reset(resp.user)
+    toast.success(
+      body.email
+        ? isSelf.value
+          ? 'User updated. Your other sessions have been signed out.'
+          : 'User updated. The new email address signed them out of every session.'
+        : 'User updated. Changes apply when the user next signs in or refreshes their session.',
+    )
   } catch (e) {
     submitError.value = e
     if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
@@ -91,8 +112,19 @@ async function save(): Promise<void> {
           class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
         >
           This is your own account. Removing your administrator role or deactivating yourself takes effect when your session
-          refreshes. The API keeps at least one active administrator.
+          refreshes. The API keeps at least one active administrator. Changing your email address signs out your other sessions;
+          this one stays signed in.
         </p>
+
+        <FormField
+          v-slot="{ attrs }"
+          label="Email"
+          :error="fieldError(errors, 'email')"
+          :hint="isSelf ? undefined : 'Changing the address signs the user out of every session.'"
+          required
+        >
+          <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
+        </FormField>
 
         <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
 

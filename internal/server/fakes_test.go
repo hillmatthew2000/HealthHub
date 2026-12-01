@@ -45,6 +45,8 @@ func (f *fakeUsers) Create(_ context.Context, u *models.User) error {
 	if u.Roles == nil {
 		u.Roles = []string{}
 	}
+	// Mirrors the column default.
+	u.TokenVersion = 1
 	u.CreatedAt, u.UpdatedAt = time.Now().UTC(), time.Now().UTC()
 	cp := *u
 	f.byID[u.ID] = &cp
@@ -94,7 +96,8 @@ func (f *fakeUsers) List(_ context.Context, page store.Page) ([]models.User, int
 	return window(all, page), len(all), nil
 }
 
-// Update mirrors the store's guard against removing the last active
+// Update mirrors the store's unique email index, its token version bump on
+// an email change and its guard against removing the last active
 // administrator.
 func (f *fakeUsers) Update(_ context.Context, id uuid.UUID, upd store.UserUpdate) (*models.User, error) {
 	f.mu.Lock()
@@ -106,8 +109,20 @@ func (f *fakeUsers) Update(_ context.Context, id uuid.UUID, upd store.UserUpdate
 	if !ok {
 		return nil, store.ErrNotFound
 	}
+	emailChanged := upd.Email != nil && *upd.Email != u.Email
+	if emailChanged {
+		for _, other := range f.byID {
+			if other.Email == *upd.Email {
+				return nil, store.ErrConflict
+			}
+		}
+	}
 	before := f.admins()
 	old := *u
+	if emailChanged {
+		u.Email = *upd.Email
+		u.TokenVersion++
+	}
 	if upd.Roles != nil {
 		u.Roles = append([]string{}, *upd.Roles...)
 	}
@@ -122,18 +137,20 @@ func (f *fakeUsers) Update(_ context.Context, id uuid.UUID, upd store.UserUpdate
 	return &cp, nil
 }
 
-func (f *fakeUsers) SetPassword(_ context.Context, id uuid.UUID, hash string) error {
+func (f *fakeUsers) SetPassword(_ context.Context, id uuid.UUID, hash string) (*models.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return f.err
+		return nil, f.err
 	}
 	u, ok := f.byID[id.String()]
 	if !ok {
-		return store.ErrNotFound
+		return nil, store.ErrNotFound
 	}
 	u.PasswordHash = hash
-	return nil
+	u.TokenVersion++
+	cp := *u
+	return &cp, nil
 }
 
 func (f *fakeUsers) RecordLogin(_ context.Context, id uuid.UUID) error {
