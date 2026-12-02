@@ -32,6 +32,10 @@ const obsError = ref<unknown>(null)
 const obsLoading = ref(false)
 const obsPage = ref(1)
 const obsLimit = ref(20)
+// How many observations the patient has, shown on the tab before it is
+// opened. Null while unknown; the tab then shows no count.
+const obsCount = ref<number | null>(null)
+const countPending = ref(false)
 
 const confirmDelete = ref(false)
 const deleting = ref(false)
@@ -56,6 +60,7 @@ async function loadObservations(): Promise<void> {
   obsError.value = null
   try {
     obs.value = await api.patients.observations(props.id, { page: obsPage.value, limit: obsLimit.value })
+    obsCount.value = obs.value.total
   } catch (err) {
     obsError.value = err
   } finally {
@@ -63,11 +68,29 @@ async function loadObservations(): Promise<void> {
   }
 }
 
+// The list endpoint reports the total with any page, so asking for a page of
+// one is a cheap count. A failure only leaves the count off the tab.
+async function loadCount(): Promise<void> {
+  if (!canObservations.value) return
+  const id = props.id
+  countPending.value = true
+  try {
+    const page = await api.patients.observations(id, { limit: 1 })
+    if (id === props.id && obsCount.value === null) obsCount.value = page.total
+  } catch {
+    // The tab still works without a count.
+  } finally {
+    if (id === props.id) countPending.value = false
+  }
+}
+
 watch(() => props.id, () => {
   tab.value = 'overview'
   obs.value = null
+  obsCount.value = null
   obsPage.value = 1
   void load()
+  void loadCount()
 }, { immediate: true })
 
 watch([tab, obsPage, obsLimit], () => {
@@ -174,10 +197,11 @@ function onTabKey(e: KeyboardEvent): void {
           @click="tab = 'observations'"
         >
           Observations<span
-            v-if="obs"
+            v-if="obsCount !== null"
             class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300"
-            >{{ obs.total }}</span
-          >
+            data-count
+            ><span class="sr-only"> (</span>{{ obsCount }}<span class="sr-only">)</span></span
+          ><span v-else-if="countPending" class="skeleton ml-1.5 inline-block h-4 w-5 align-middle" aria-hidden="true" />
         </button>
       </div>
 
