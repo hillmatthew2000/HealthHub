@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/toast'
 import { age, formatDate, formatDateTime, formatName, patientName, titleCase } from '@/lib/format'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -95,19 +96,20 @@ function onTabKey(e: KeyboardEvent): void {
 
 <template>
   <div>
-    <RouterLink to="/patients" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-      <AppIcon name="arrow-left" class="size-4" /> Patients
-    </RouterLink>
+    <RouterLink to="/patients" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Patients</RouterLink>
 
-    <ProblemAlert v-if="error" :error="error" />
+    <template v-if="error">
+      <h1 id="page-title" tabindex="-1" class="sr-only">Patient</h1>
+      <ProblemAlert :error="error" :retry="load" />
+    </template>
 
     <template v-else-if="patient">
       <PageHeader :title="patientName(patient)">
         <template #eyebrow>
-          <div class="mb-1 flex flex-wrap items-center gap-2">
+          <div class="mb-1.5 flex flex-wrap items-center gap-2">
             <StatusBadge :tone="patient.active ? 'success' : 'neutral'" dot>{{ patient.active ? 'Active' : 'Inactive' }}</StatusBadge>
-            <span class="text-sm text-slate-500 dark:text-slate-400">
-              {{ titleCase(patient.gender) }}<template v-if="patient.birthDate"> · {{ age(patient.birthDate) }} years</template>
+            <span class="text-muted text-sm">
+              {{ titleCase(patient.gender) }}<template v-if="age(patient.birthDate) !== undefined"> · {{ age(patient.birthDate) }} years</template>
             </span>
           </div>
         </template>
@@ -115,14 +117,14 @@ function onTabKey(e: KeyboardEvent): void {
           <RouterLink
             v-if="auth.can('observations', 'create')"
             :to="{ path: '/observations/new', query: { patient: patient.id } }"
-            class="btn btn-secondary"
+            class="btn btn-primary"
           >
             <AppIcon name="plus" class="size-4" /> Observation
           </RouterLink>
           <RouterLink v-if="auth.can('patients', 'update')" :to="`/patients/${patient.id}/edit`" class="btn btn-secondary">
             <AppIcon name="pencil" class="size-4" /> Edit
           </RouterLink>
-          <button v-if="auth.can('patients', 'delete')" type="button" class="btn btn-danger" @click="confirmDelete = true">
+          <button v-if="auth.can('patients', 'delete')" type="button" class="btn btn-danger-soft" @click="confirmDelete = true">
             <AppIcon name="trash" class="size-4" /> Delete
           </button>
         </template>
@@ -137,8 +139,10 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'overview' ? 0 : -1"
           aria-controls="panel-overview"
           :class="[
-            '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-            tab === 'overview' ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            tab === 'overview'
+              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
           @click="tab = 'overview'"
         >
@@ -153,91 +157,116 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'observations' ? 0 : -1"
           aria-controls="panel-observations"
           :class="[
-            '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-            tab === 'observations' ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            tab === 'observations'
+              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
           @click="tab = 'observations'"
         >
-          Observations<span v-if="obs" class="ml-1.5 rounded-full bg-slate-100 px-1.5 text-xs dark:bg-slate-800">{{ obs.total }}</span>
+          Observations<span
+            v-if="obs"
+            class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300"
+            >{{ obs.total }}</span
+          >
         </button>
       </div>
 
       <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid gap-6 lg:grid-cols-3">
-        <section class="card p-5 lg:col-span-2" aria-labelledby="demo-title">
-          <h2 id="demo-title" class="mb-4 font-semibold">Demographics</h2>
-          <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            <div v-for="(n, i) in patient.name" :key="i">
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
-              <dd class="mt-0.5">{{ formatName(n) }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">Gender</dt>
-              <dd class="mt-0.5">{{ titleCase(patient.gender) }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">Birth date</dt>
-              <dd class="mt-0.5">{{ patient.birthDate ? formatDate(patient.birthDate) : 'Not recorded' }}</dd>
-            </div>
-          </dl>
+        <section class="card lg:col-span-2" aria-labelledby="demo-title">
+          <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
+          <div class="card-body space-y-6">
+            <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              <div v-for="(n, i) in patient.name" :key="i">
+                <dt class="term">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
+                <dd class="mt-1">{{ formatName(n) }}</dd>
+              </div>
+              <div>
+                <dt class="term">Gender</dt>
+                <dd class="mt-1">{{ titleCase(patient.gender) }}</dd>
+              </div>
+              <div>
+                <dt class="term">Birth date</dt>
+                <dd class="mt-1">
+                  <template v-if="patient.birthDate">{{ formatDate(patient.birthDate) }}</template>
+                  <span v-else class="text-muted">Not recorded</span>
+                </dd>
+              </div>
+            </dl>
 
-          <h3 class="mt-6 mb-3 text-sm font-semibold">Contact</h3>
-          <ul v-if="patient.telecom?.length" class="space-y-2 text-sm">
-            <li v-for="(t, i) in patient.telecom" :key="i" class="flex flex-wrap items-center gap-2">
-              <StatusBadge>{{ titleCase(t.system) }}</StatusBadge>
-              <span>{{ t.value }}</span>
-              <span v-if="t.use" class="text-slate-400">({{ t.use }})</span>
-            </li>
-          </ul>
-          <p v-else class="text-sm text-slate-500">No contact details recorded.</p>
+            <div class="border-t border-slate-100 pt-5 dark:border-slate-800">
+              <h3 class="mb-3 text-sm font-semibold">Contact</h3>
+              <ul v-if="patient.telecom?.length" class="space-y-2 text-sm">
+                <li v-for="(t, i) in patient.telecom" :key="i" class="flex flex-wrap items-center gap-2">
+                  <StatusBadge>{{ titleCase(t.system) }}</StatusBadge>
+                  <span class="break-all">{{ t.value }}</span>
+                  <span v-if="t.use" class="text-muted">({{ t.use }})</span>
+                </li>
+              </ul>
+              <p v-else class="text-muted text-sm">No contact details recorded.</p>
+            </div>
 
-          <h3 class="mt-6 mb-3 text-sm font-semibold">Address</h3>
-          <div v-if="patient.address?.length" class="grid gap-4 sm:grid-cols-2">
-            <address v-for="(a, i) in patient.address" :key="i" class="text-sm not-italic">
-              <p v-if="a.use || a.type" class="mb-1 text-xs text-slate-500 uppercase">{{ [a.use, a.type].filter(Boolean).join(' · ') }}</p>
-              <p v-if="a.text">{{ a.text }}</p>
-              <p v-for="(l, j) in a.line ?? []" :key="j">{{ l }}</p>
-              <p>{{ [a.city, a.district, a.state, a.postalCode].filter(Boolean).join(', ') }}</p>
-              <p v-if="a.country">{{ a.country }}</p>
-            </address>
+            <div class="border-t border-slate-100 pt-5 dark:border-slate-800">
+              <h3 class="mb-3 text-sm font-semibold">Address</h3>
+              <div v-if="patient.address?.length" class="grid gap-4 sm:grid-cols-2">
+                <address v-for="(a, i) in patient.address" :key="i" class="text-sm not-italic">
+                  <p v-if="a.use || a.type" class="term mb-1">{{ [a.use, a.type].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="a.text">{{ a.text }}</p>
+                  <p v-for="(l, j) in a.line ?? []" :key="j">{{ l }}</p>
+                  <p>{{ [a.city, a.district, a.state, a.postalCode].filter(Boolean).join(', ') }}</p>
+                  <p v-if="a.country">{{ a.country }}</p>
+                </address>
+              </div>
+              <p v-else class="text-muted text-sm">No address recorded.</p>
+            </div>
           </div>
-          <p v-else class="text-sm text-slate-500">No address recorded.</p>
         </section>
 
-        <section class="card p-5" aria-labelledby="record-title">
-          <h2 id="record-title" class="mb-4 font-semibold">Record</h2>
-          <dl class="space-y-3 text-sm">
+        <section class="card self-start" aria-labelledby="record-title">
+          <div class="card-header"><h2 id="record-title" class="card-title">Record</h2></div>
+          <dl class="card-body space-y-4 text-sm">
             <div>
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">Patient ID</dt>
-              <dd class="mt-0.5 font-mono text-xs break-all select-all">{{ patient.id }}</dd>
+              <dt class="term">Patient ID</dt>
+              <dd class="mt-1 flex items-center gap-1">
+                <span class="min-w-0 font-mono text-xs break-all select-all">{{ patient.id }}</span>
+                <CopyButton :value="patient.id" label="Copy patient ID" />
+              </dd>
             </div>
             <div>
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">Created</dt>
-              <dd class="mt-0.5">{{ formatDateTime(patient.createdAt) }}</dd>
+              <dt class="term">Created</dt>
+              <dd class="mt-1">{{ formatDateTime(patient.createdAt) }}</dd>
             </div>
             <div>
-              <dt class="text-xs font-medium text-slate-500 uppercase dark:text-slate-400">Last updated</dt>
-              <dd class="mt-0.5">{{ formatDateTime(patient.updatedAt) }}</dd>
+              <dt class="term">Last updated</dt>
+              <dd class="mt-1">{{ formatDateTime(patient.updatedAt) }}</dd>
             </div>
           </dl>
         </section>
       </div>
 
       <div v-if="canObservations" v-show="tab === 'observations'" id="panel-observations" role="tabpanel" aria-labelledby="tab-observations">
-        <ProblemAlert v-if="obsError" :error="obsError" class="mb-4" />
-        <div class="card overflow-hidden">
-          <ObservationTable :observations="obs?.data ?? []" :loading="obsLoading" />
-          <EmptyState v-if="obs && obs.data.length === 0" title="No observations" icon="beaker">
-            Nothing has been recorded for this patient yet.
-          </EmptyState>
-          <PaginationBar
-            v-if="obs && obs.total > 0"
-            :page="obs.page"
-            :limit="obs.limit"
-            :total="obs.total"
-            :total-pages="obs.totalPages"
-            @update:page="(p) => (obsPage = p)"
-            @update:limit="(l) => ((obsLimit = l), (obsPage = 1))"
-          />
+        <div class="table-card">
+          <div v-if="obsError" class="p-5"><ProblemAlert :error="obsError" :retry="loadObservations" /></div>
+          <template v-else>
+            <ObservationTable :observations="obs?.data ?? []" :loading="obsLoading" />
+            <EmptyState v-if="obs && obs.data.length === 0" title="No observations" icon="beaker">
+              Nothing has been recorded for this patient yet.
+              <template v-if="auth.can('observations', 'create')" #actions>
+                <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
+                  <AppIcon name="plus" class="size-4" /> Record an observation
+                </RouterLink>
+              </template>
+            </EmptyState>
+            <PaginationBar
+              v-if="obs && obs.total > 0"
+              :page="obs.page"
+              :limit="obs.limit"
+              :total="obs.total"
+              :total-pages="obs.totalPages"
+              @update:page="(p) => (obsPage = p)"
+              @update:limit="(l) => ((obsLimit = l), (obsPage = 1))"
+            />
+          </template>
         </div>
       </div>
 
@@ -255,9 +284,33 @@ function onTabKey(e: KeyboardEvent): void {
       </ConfirmDialog>
     </template>
 
-    <div v-else class="space-y-4" aria-busy="true">
-      <div class="h-8 w-64 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-      <div class="card h-64 animate-pulse" />
+    <div v-else aria-busy="true" aria-label="Loading patient">
+      <div class="mb-6 space-y-3">
+        <div class="skeleton h-5 w-40" />
+        <div class="skeleton h-8 w-64" />
+      </div>
+      <div class="mb-6 flex gap-4 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div class="skeleton h-5 w-20" />
+        <div class="skeleton h-5 w-28" />
+      </div>
+      <div class="grid gap-6 lg:grid-cols-3">
+        <div class="card space-y-4 p-5 lg:col-span-2">
+          <div class="skeleton h-5 w-36" />
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div v-for="i in 4" :key="i" class="space-y-2">
+              <div class="skeleton h-3 w-20" />
+              <div class="skeleton h-4 w-40" />
+            </div>
+          </div>
+        </div>
+        <div class="card space-y-4 p-5">
+          <div class="skeleton h-5 w-24" />
+          <div v-for="i in 3" :key="i" class="space-y-2">
+            <div class="skeleton h-3 w-20" />
+            <div class="skeleton h-4 w-3/4" />
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>

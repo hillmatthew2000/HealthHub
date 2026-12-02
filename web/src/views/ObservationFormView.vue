@@ -21,10 +21,13 @@ import { qs } from '@/lib/query'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
+import FormSection from '@/components/FormSection.vue'
 import ObservationStatus from '@/components/ObservationStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
 const auth = useAuthStore()
@@ -156,29 +159,30 @@ const backTo = computed(() =>
 
 <template>
   <div class="max-w-4xl">
-    <RouterLink :to="backTo" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+    <RouterLink :to="backTo" class="back-link">
       <AppIcon name="arrow-left" class="size-4" /> {{ backTo === '/observations' ? 'Observations' : 'Back to patient' }}
     </RouterLink>
     <PageHeader :title="title" :description="readOnly ? 'You can view this observation but not change it.' : 'Fields marked * are required.'">
+      <template v-if="original" #eyebrow>
+        <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
+      </template>
       <template #actions>
-        <ObservationStatus v-if="original" :status="original.status" />
         <RouterLink v-if="original && form.patientId" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
         </RouterLink>
-        <button v-if="original && auth.can('observations', 'delete')" type="button" class="btn btn-danger" @click="confirmDelete = true">
+        <button v-if="original && auth.can('observations', 'delete')" type="button" class="btn btn-danger-soft" @click="confirmDelete = true">
           <AppIcon name="trash" class="size-4" /> Delete
         </button>
       </template>
     </PageHeader>
 
-    <ProblemAlert v-if="loadError" :error="loadError" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" />
 
-    <form v-else-if="loaded" class="space-y-6" novalidate @submit.prevent="submit">
+    <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
 
-      <fieldset :disabled="readOnly" class="space-y-6">
-        <section class="card p-5" aria-labelledby="what-title">
-          <h2 id="what-title" class="mb-4 font-semibold">What was observed</h2>
+      <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
+        <FormSection title="What was observed" description="A code, a description, or both.">
           <div class="grid gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="For example http://loinc.org">
               <input v-bind="attrs" v-model="form.codeSystem" class="input" />
@@ -207,10 +211,9 @@ const backTo = computed(() =>
               <input v-bind="attrs" v-model="form.effective" type="datetime-local" class="input" />
             </FormField>
           </div>
-        </section>
+        </FormSection>
 
-        <section class="card p-5" aria-labelledby="subject-title">
-          <h2 id="subject-title" class="mb-4 font-semibold">Patient</h2>
+        <FormSection title="Patient">
           <FormField v-if="!manualPatient && !readOnly" v-slot="{ attrs }" label="Patient" :error="err('subject.reference')" required>
             <select v-bind="attrs" v-model="form.patientId" class="input">
               <option value="" disabled>Select a patient</option>
@@ -222,18 +225,17 @@ const backTo = computed(() =>
           <FormField v-else v-slot="{ attrs }" label="Patient ID" :error="err('subject.reference')" hint="The patient's UUID, shown on their record." required>
             <input v-bind="attrs" v-model="form.patientId" class="input font-mono" />
           </FormField>
-          <p v-if="!readOnly" class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p v-if="!readOnly" class="text-muted mt-2 flex flex-wrap items-center gap-x-2 text-xs">
             <template v-if="!manualPatient">
               Showing {{ patients.length }} of {{ patientTotal }} active patients, newest first.
             </template>
-            <button type="button" class="link" @click="manualPatient = !manualPatient">
+            <button type="button" class="link min-h-8" @click="manualPatient = !manualPatient">
               {{ manualPatient ? 'Choose from the list instead' : 'Enter a patient ID instead' }}
             </button>
           </p>
-        </section>
+        </FormSection>
 
-        <section class="card p-5" aria-labelledby="value-title">
-          <h2 id="value-title" class="mb-4 font-semibold">Result</h2>
+        <FormSection title="Result">
           <div class="grid gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Value type" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.valueType" class="input">
@@ -271,7 +273,7 @@ const backTo = computed(() =>
                 <option value="false">No</option>
               </select>
             </FormField>
-            <p v-else-if="form.valueType === 'other'" class="text-sm text-slate-500 sm:col-span-4 sm:self-end">
+            <p v-else-if="form.valueType === 'other'" class="text-muted text-sm sm:col-span-4 sm:self-end">
               This observation has a value type the editor does not support. It is kept unchanged.
             </p>
             <FormField v-slot="{ attrs }" label="Interpretation" class="sm:col-span-2">
@@ -284,23 +286,42 @@ const backTo = computed(() =>
               <textarea v-bind="attrs" v-model="form.note" rows="3" class="input" />
             </FormField>
           </div>
-        </section>
+        </FormSection>
       </fieldset>
 
-      <p v-if="original" class="text-xs text-slate-500 dark:text-slate-400">
-        Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.
-        <span class="font-mono select-all">{{ original.id }}</span>
-      </p>
+      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>
+        <span class="inline-flex items-center gap-1">
+          <span class="font-mono select-all">{{ original.id }}</span>
+          <CopyButton :value="original.id" label="Copy observation ID" />
+        </span>
+      </div>
 
-      <div v-if="!readOnly" class="flex justify-end gap-2">
-        <RouterLink :to="backTo" class="btn btn-secondary">Cancel</RouterLink>
-        <button type="submit" class="btn btn-primary" :disabled="saving">
-          {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Record observation' }}
-        </button>
+      <div
+        v-if="!readOnly"
+        class="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-xl sm:border sm:shadow-lg dark:border-slate-800 dark:bg-slate-900/95"
+      >
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <RouterLink :to="backTo" class="btn btn-secondary">Cancel</RouterLink>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            <Spinner v-if="saving" />
+            {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Record observation' }}
+          </button>
+        </div>
       </div>
     </form>
 
-    <div v-else class="card h-96 animate-pulse" aria-busy="true" />
+    <div v-else class="space-y-6" aria-busy="true" aria-label="Loading observation">
+      <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
+        <div class="skeleton h-5 w-40" />
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div v-for="j in 3" :key="j" class="space-y-2">
+            <div class="skeleton h-3 w-24" />
+            <div class="skeleton h-10 w-full" />
+          </div>
+        </div>
+      </div>
+    </div>
 
     <ConfirmDialog
       :open="confirmDelete"

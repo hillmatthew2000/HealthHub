@@ -7,9 +7,11 @@ import { useToastStore } from '@/stores/toast'
 import { type Errors, charLength, fieldError, hasErrors, isEmail, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RolePicker from '@/components/RolePicker.vue'
+import Spinner from '@/components/Spinner.vue'
 
 const router = useRouter()
 const toast = useToastStore()
@@ -67,37 +69,44 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="max-w-3xl">
-    <RouterLink to="/users" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-      <AppIcon name="arrow-left" class="size-4" /> Users
-    </RouterLink>
+    <RouterLink to="/users" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Users</RouterLink>
     <PageHeader title="New user" description="Create a staff account. The user should change this password after first sign in." />
 
-    <form class="card space-y-5 p-5" novalidate @submit.prevent="submit">
-      <ProblemAlert v-if="submitError" :error="submitError" title="Could not create the user" />
-      <div class="grid gap-4 sm:grid-cols-2">
-        <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" required>
-          <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />
-        </FormField>
-        <FormField v-slot="{ attrs }" label="Last name" :error="err('lastName')" required>
-          <input v-bind="attrs" v-model="form.lastName" class="input" maxlength="100" autocomplete="off" />
-        </FormField>
-        <FormField v-slot="{ attrs }" label="Email" :error="err('email')" class="sm:col-span-2" required>
-          <input v-bind="attrs" v-model="form.email" type="email" class="input" maxlength="254" autocomplete="off" />
-        </FormField>
-        <FormField v-slot="{ attrs }" label="Initial password" :error="err('password')" :hint="`${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`" required>
-          <input v-bind="attrs" v-model="form.password" type="password" class="input" autocomplete="new-password" />
-        </FormField>
-        <FormField v-slot="{ attrs }" label="Confirm password" :error="err('confirm')" required>
-          <input v-bind="attrs" v-model="form.confirm" type="password" class="input" autocomplete="new-password" />
-        </FormField>
+    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+      <div class="card-body space-y-5">
+        <ProblemAlert v-if="submitError" :error="submitError" title="Could not create the user" />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" required>
+            <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />
+          </FormField>
+          <FormField v-slot="{ attrs }" label="Last name" :error="err('lastName')" required>
+            <input v-bind="attrs" v-model="form.lastName" class="input" maxlength="100" autocomplete="off" />
+          </FormField>
+          <FormField v-slot="{ attrs }" label="Email" :error="err('email')" hint="The user signs in with this address." class="sm:col-span-2" required>
+            <input v-bind="attrs" v-model="form.email" type="email" class="input" maxlength="254" autocomplete="off" />
+          </FormField>
+          <FormField v-slot="{ attrs }" label="Initial password" :error="err('password')" :hint="`${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`" required>
+            <PasswordInput v-bind="attrs" v-model="form.password" autocomplete="new-password" />
+          </FormField>
+          <FormField v-slot="{ attrs }" label="Confirm password" :error="err('confirm')" required>
+            <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
+          </FormField>
+        </div>
+        <RolePicker v-model="form.roles" :error="err('roles')" />
+        <p
+          v-if="form.roles.length === 0"
+          class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <AppIcon name="info" class="mt-0.5 size-4 shrink-0" />
+          An account without roles can sign in but cannot see any records.
+        </p>
       </div>
-      <RolePicker v-model="form.roles" :error="err('roles')" />
-      <p v-if="form.roles.length === 0" class="text-xs text-amber-700 dark:text-amber-300">
-        An account without roles can sign in but cannot see any records.
-      </p>
-      <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         <RouterLink to="/users" class="btn btn-secondary">Cancel</RouterLink>
-        <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Creating...' : 'Create user' }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">
+          <Spinner v-if="saving" />
+          {{ saving ? 'Creating...' : 'Create user' }}
+        </button>
       </div>
     </form>
   </div>

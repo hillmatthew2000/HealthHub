@@ -7,8 +7,10 @@ import { useToastStore } from '@/stores/toast'
 import { type Errors, byteLength, charLength, fieldError, hasErrors, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import Spinner from '@/components/Spinner.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -67,37 +69,46 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="max-w-xl">
-    <RouterLink to="/profile" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-      <AppIcon name="arrow-left" class="size-4" /> Profile
-    </RouterLink>
+    <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
     <PageHeader title="Change password" :description="`Choose a new password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A long passphrase works well.`" />
 
-    <form class="card space-y-4 p-5" novalidate @submit.prevent="submit">
-      <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the password" />
-      <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" required>
-        <input v-bind="attrs" v-model="form.currentPassword" type="password" class="input" autocomplete="current-password" maxlength="1024" />
-      </FormField>
-      <FormField
-        v-slot="{ attrs }"
-        label="New password"
-        :error="fieldError(errors, 'newPassword')"
-        :hint="`${length} of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters${byteLength(form.newPassword) > length ? `, ${byteLength(form.newPassword)} bytes` : ''}.`"
-        required
-      >
-        <input v-bind="attrs" v-model="form.newPassword" type="password" class="input" autocomplete="new-password" />
-      </FormField>
-      <div v-if="meter.label" class="flex items-center gap-3" aria-hidden="true">
-        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div :class="['h-full rounded-full transition-all', meter.cls]" :style="{ width: `${meter.pct}%` }" />
+    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+      <div class="card-body space-y-4">
+        <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the password" />
+        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" required>
+          <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
+        </FormField>
+        <div>
+          <FormField
+            v-slot="{ attrs }"
+            label="New password"
+            :error="fieldError(errors, 'newPassword')"
+            :hint="`${length} of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters${byteLength(form.newPassword) > length ? `, ${byteLength(form.newPassword)} bytes` : ''}.`"
+            required
+          >
+            <PasswordInput v-bind="attrs" v-model="form.newPassword" autocomplete="new-password" />
+          </FormField>
+          <div v-if="meter.label" class="mt-2 flex items-center gap-3" aria-hidden="true">
+            <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div :class="['h-full rounded-full transition-all', meter.cls]" :style="{ width: `${meter.pct}%` }" />
+            </div>
+            <span class="text-muted w-16 text-right text-xs font-medium">{{ meter.label }}</span>
+          </div>
         </div>
-        <span class="w-16 text-right text-xs text-slate-500">{{ meter.label }}</span>
+        <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" required>
+          <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
+        </FormField>
+        <p class="text-muted flex gap-2 text-xs">
+          <AppIcon name="info" class="size-4 shrink-0" />
+          Changing your password signs out your other sessions. This one stays signed in.
+        </p>
       </div>
-      <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" required>
-        <input v-bind="attrs" v-model="form.confirm" type="password" class="input" autocomplete="new-password" />
-      </FormField>
-      <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         <RouterLink to="/profile" class="btn btn-secondary">Cancel</RouterLink>
-        <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Saving...' : 'Change password' }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">
+          <Spinner v-if="saving" />
+          {{ saving ? 'Saving...' : 'Change password' }}
+        </button>
       </div>
     </form>
   </div>
