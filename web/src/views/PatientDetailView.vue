@@ -13,6 +13,7 @@ import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
@@ -42,6 +43,14 @@ const deleting = ref(false)
 const deleteError = ref<unknown>(null)
 
 const canObservations = computed(() => auth.can('observations', 'read'))
+// Placeholders for the header buttons this role will see, sized like them,
+// so the tabs and cards do not move down when the record arrives.
+const actionPlaceholders = computed(() => [
+  ...(auth.can('observations', 'create') ? ['w-32'] : []),
+  ...(auth.can('patients', 'update') ? ['w-20'] : []),
+  'w-21 max-sm:hidden',
+  ...(auth.can('patients', 'delete') ? ['w-24'] : []),
+])
 const { printedAt, print } = usePrint()
 
 async function load(): Promise<void> {
@@ -326,13 +335,10 @@ function onTabKey(e: KeyboardEvent): void {
     </template>
 
     <div v-else aria-busy="true" aria-label="Loading patient">
-      <div class="mb-6 space-y-3">
-        <div class="skeleton h-5 w-40" />
-        <div class="skeleton h-8 w-64" />
-      </div>
-      <div class="mb-6 flex gap-4 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <div class="skeleton h-5 w-20" />
-        <div class="skeleton h-5 w-28" />
+      <PageHeaderSkeleton eyebrow :actions="actionPlaceholders" />
+      <div class="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" data-tabs-skeleton>
+        <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
+        <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
       <div class="grid gap-6 lg:grid-cols-3">
         <div class="card space-y-4 p-5 lg:col-span-2">

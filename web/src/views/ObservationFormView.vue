@@ -184,6 +184,15 @@ const printPatientName = computed(() => {
   return p ? patientName(p) : patientNames.nameOf(id)
 })
 
+// While an existing observation loads, the header holds the space of its
+// status badge and buttons so the form does not move down when it arrives.
+const loadingRecord = computed(() => isEdit.value && !loaded.value && !loadError.value)
+const actionPlaceholders = computed(() => [
+  ...(auth.can('patients', 'read') ? ['w-24'] : []),
+  'w-21 max-sm:hidden',
+  ...(auth.can('observations', 'delete') ? ['w-24'] : []),
+])
+
 const backTo = computed(() =>
   !isEdit.value && form.value.patientId && qs(route.query, 'patient') ? `/patients/${form.value.patientId}` : '/observations',
 )
@@ -199,10 +208,16 @@ const backTo = computed(() =>
       <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
     </p>
     <PageHeader :title="title" :description="loadError ? undefined : readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
-      <template v-if="original" #eyebrow>
-        <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
+      <template v-if="original || loadingRecord" #eyebrow>
+        <div class="mb-1.5 flex h-5 items-center">
+          <ObservationStatus v-if="original" :status="original.status" />
+          <span v-else class="skeleton h-5 w-16 rounded-full" aria-hidden="true" />
+        </div>
       </template>
       <template #actions>
+        <template v-if="loadingRecord">
+          <div v-for="(w, i) in actionPlaceholders" :key="i" :class="['skeleton h-10 rounded-lg', w]" aria-hidden="true" />
+        </template>
         <RouterLink v-if="original && form.patientId && auth.can('patients', 'read')" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
         </RouterLink>

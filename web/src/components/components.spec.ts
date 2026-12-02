@@ -9,6 +9,7 @@ import AppLayout from '@/layouts/AppLayout.vue'
 import CopyButton from './CopyButton.vue'
 import EmptyState from './EmptyState.vue'
 import FormField from './FormField.vue'
+import PageHeaderSkeleton from './PageHeaderSkeleton.vue'
 import PaginationBar from './PaginationBar.vue'
 import PasswordInput from './PasswordInput.vue'
 import ProblemAlert from './ProblemAlert.vue'
@@ -184,6 +185,30 @@ describe('TableSkeleton', () => {
     expect(rows[0]!.getAttribute('aria-hidden')).toBe('true')
     expect(rows[0]!.querySelectorAll('td')).toHaveLength(2)
     expect(rows[0]!.querySelectorAll('td')[1]!.className).toContain('hidden md:table-cell')
+  })
+})
+
+describe('PageHeaderSkeleton', () => {
+  it('holds the height of each header line it stands in for, hidden from screen readers', async () => {
+    mounted = await mount(PageHeaderSkeleton, { eyebrow: true, description: true, actions: ['w-32', 'w-20 max-sm:hidden'] })
+    const header = mounted.el.querySelector('[data-header-skeleton]')!
+    expect(header.getAttribute('aria-hidden')).toBe('true')
+    // Same outer layout as PageHeader.
+    expect(header.className).toContain('mb-6')
+    expect(header.className).toContain('sm:flex-row')
+    const lines = [...header.firstElementChild!.children].map((c) => c.className)
+    expect(lines[0]).toContain('h-5') // eyebrow badge row
+    expect(lines[1]).toMatch(/h-7 .*sm:h-8/) // title: text-xl, then text-2xl
+    expect(lines[2]).toContain('h-5') // description
+    const buttons = [...header.lastElementChild!.children]
+    expect(buttons.map((b) => b.className)).toEqual(['skeleton h-10 rounded-lg w-32', 'skeleton h-10 rounded-lg w-20 max-sm:hidden'])
+  })
+
+  it('draws only the title when nothing else is asked for', async () => {
+    mounted = await mount(PageHeaderSkeleton)
+    const header = mounted.el.querySelector('[data-header-skeleton]')!
+    expect(header.children).toHaveLength(1)
+    expect(header.firstElementChild!.children).toHaveLength(1)
   })
 })
 

@@ -12,6 +12,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import RolePicker from '@/components/RolePicker.vue'
@@ -216,11 +217,8 @@ async function save(): Promise<void> {
       </form>
     </template>
 
-    <div v-else class="space-y-6" aria-busy="true" aria-label="Loading user">
-      <div class="space-y-2">
-        <div class="skeleton h-8 w-56" />
-        <div class="skeleton h-4 w-40" />
-      </div>
+    <div v-else aria-busy="true" aria-label="Loading user">
+      <PageHeaderSkeleton eyebrow description />
       <div class="card space-y-5 p-5">
         <div class="space-y-2">
           <div class="skeleton h-3 w-16" />

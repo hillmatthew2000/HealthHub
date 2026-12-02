@@ -219,3 +219,14 @@ describe('audit filters', () => {
     expect(el.querySelector('#audit-filters')!.children).toHaveLength(1)
   })
 })
+
+describe('user record while it loads', () => {
+  it('holds the status, name and email lines of the header so the form does not move', async () => {
+    vi.spyOn(api.users, 'get').mockReturnValue(new Promise(() => {}))
+    const el = await open('/users/p2')
+    const header = el.querySelector('[data-header-skeleton]')!
+    expect(header.firstElementChild!.children).toHaveLength(3)
+    // No buttons on this page's header, so none are held.
+    expect(header.children).toHaveLength(1)
+  })
+})

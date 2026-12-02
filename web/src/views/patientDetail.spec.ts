@@ -94,3 +94,30 @@ describe('patient record tabs', () => {
     expect(tab(el).textContent!.trim()).toBe('Observations (3)')
   })
 })
+
+describe('patient record while it loads', () => {
+  it('holds the header buttons and tabs this role will see, so nothing moves when it arrives', async () => {
+    vi.spyOn(api.patients, 'get').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(api.patients, 'observations').mockReturnValue(new Promise(() => {}))
+    const el = await open()
+    const header = el.querySelector('[data-header-skeleton]')!
+    // Observation, Edit, Print (not on phones) and Delete for an administrator.
+    expect([...header.lastElementChild!.children].map((b) => b.className.replace('skeleton h-10 rounded-lg ', ''))).toEqual([
+      'w-32',
+      'w-20',
+      'w-21 max-sm:hidden',
+      'w-24',
+    ])
+    const tabs = el.querySelector('[data-tabs-skeleton]')!
+    expect(tabs.children).toHaveLength(2)
+    expect([...tabs.children].every((t) => t.className.includes('min-h-11'))).toBe(true)
+  })
+
+  it('holds only the Print button for a role that cannot change patients', async () => {
+    vi.spyOn(api.patients, 'get').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(api.patients, 'observations').mockReturnValue(new Promise(() => {}))
+    const el = await open(['nurse'])
+    const header = el.querySelector('[data-header-skeleton]')!
+    expect(header.lastElementChild!.children).toHaveLength(1)
+  })
+})

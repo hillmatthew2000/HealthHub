@@ -204,3 +204,33 @@ describe('observation form reference ranges and components', () => {
     expect(components.querySelector('[aria-label="Remove component 1, Systolic blood pressure"]')).toBeTruthy()
   })
 })
+
+describe('observation page while it loads', () => {
+  it('holds the status badge and the buttons this role will see, then swaps in the real ones', async () => {
+    let answer: (o: Observation) => void = () => {}
+    vi.spyOn(api.observations, 'get').mockReturnValue(new Promise((r) => (answer = r)))
+    const el = await open(['admin'])
+    const header = el.querySelector('header')!
+    // The eyebrow row has a fixed height, so the badge arriving moves nothing.
+    const eyebrow = header.querySelector('[class~="mb-1.5"]')!
+    expect(eyebrow.className).toContain('h-5')
+    expect(eyebrow.querySelector('.skeleton')!.getAttribute('aria-hidden')).toBe('true')
+    // Patient, Print (not on phones) and Delete.
+    const placeholders = [...header.querySelectorAll('.skeleton.h-10')]
+    expect(placeholders).toHaveLength(3)
+    expect(placeholders[1]!.className).toContain('max-sm:hidden')
+
+    answer(observation)
+    await flush()
+    await flush()
+    expect(header.querySelector('.skeleton')).toBeNull()
+    expect(eyebrow.textContent).toContain('Final')
+    expect(byText(header, 'button', 'Delete')).toBeTruthy()
+  })
+
+  it('holds no Delete placeholder for a read only role', async () => {
+    vi.spyOn(api.observations, 'get').mockReturnValue(new Promise(() => {}))
+    const el = await open(['nurse'])
+    expect(el.querySelectorAll('header .skeleton.h-10')).toHaveLength(2)
+  })
+})
