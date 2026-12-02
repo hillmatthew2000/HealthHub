@@ -6,6 +6,7 @@ import { resetHealth, useHealth } from '@/lib/health'
 import { MAX_TOASTS, useToastStore } from '@/stores/toast'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import AppLayout from '@/layouts/AppLayout.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 import CopyButton from './CopyButton.vue'
 import EmptyState from './EmptyState.vue'
 import FormField from './FormField.vue'
@@ -15,6 +16,7 @@ import PasswordInput from './PasswordInput.vue'
 import ProblemAlert from './ProblemAlert.vue'
 import RoleBadges from './RoleBadges.vue'
 import TableSkeleton from './TableSkeleton.vue'
+import ToastHost from './ToastHost.vue'
 
 let mounted: Mounted | undefined
 
@@ -251,6 +253,21 @@ describe('toast store', () => {
     expect(t.toasts).toHaveLength(0)
   })
 
+  it('stops the clock while a toast is pointed at or focused, and resumes with what was left', () => {
+    const t = useToastStore()
+    t.success('Patient updated.')
+    const id = t.toasts[0]!.id
+    vi.advanceTimersByTime(3000)
+    t.pause(id)
+    vi.advanceTimersByTime(60_000)
+    expect(t.toasts).toHaveLength(1)
+    t.resume(id)
+    vi.advanceTimersByTime(1900)
+    expect(t.toasts).toHaveLength(1)
+    vi.advanceTimersByTime(200)
+    expect(t.toasts).toHaveLength(0)
+  })
+
   it('keeps errors on screen longer', () => {
     const t = useToastStore()
     t.error('Could not copy.')
@@ -364,5 +381,30 @@ describe('AppLayout focus after navigation', () => {
     loaded.value = true
     await wait(250)
     expect(document.activeElement).toBe(menu)
+  })
+})
+
+describe('ToastHost', () => {
+  it('pauses a toast while focus is on its dismiss button', async () => {
+    vi.useFakeTimers()
+    mounted = await mount(ToastHost)
+    const t = useToastStore()
+    t.info('Saved.')
+    await flush()
+    const button = mounted.el.querySelector<HTMLButtonElement>('[aria-label="Dismiss notification"]')!
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    vi.advanceTimersByTime(30_000)
+    expect(t.toasts).toHaveLength(1)
+    button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    vi.advanceTimersByTime(5000)
+    expect(t.toasts).toHaveLength(0)
+  })
+})
+
+describe('ConfirmDialog', () => {
+  it('names what it is doing while busy', async () => {
+    mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', confirmLabel: 'Delete patient', busyLabel: 'Deleting...', busy: true })
+    expect(mounted.el.textContent).toContain('Deleting...')
+    expect(mounted.el.textContent).not.toContain('Working...')
   })
 })

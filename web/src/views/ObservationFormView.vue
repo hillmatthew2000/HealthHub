@@ -419,6 +419,7 @@ const backLabel = computed(() => {
       :open="confirmDelete"
       title="Delete observation?"
       confirm-label="Delete observation"
+      busy-label="Deleting..."
       danger
       :busy="deleting"
       :error="deleteError"

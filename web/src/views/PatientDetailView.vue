@@ -329,6 +329,7 @@ function onTabKey(e: KeyboardEvent): void {
         :open="confirmDelete"
         title="Delete patient?"
         confirm-label="Delete patient"
+        busy-label="Deleting..."
         danger
         :busy="deleting"
         :error="deleteError"

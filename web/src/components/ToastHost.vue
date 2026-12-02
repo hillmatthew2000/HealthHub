@@ -30,6 +30,10 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
           'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-4 border-slate-200 bg-white p-3 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-800',
           styles[t.kind].accent,
         ]"
+        @mouseenter="toasts.pause(t.id)"
+        @mouseleave="toasts.resume(t.id)"
+        @focusin="toasts.pause(t.id)"
+        @focusout="toasts.resume(t.id)"
       >
         <span :class="['flex size-7 shrink-0 items-center justify-center rounded-full', styles[t.kind].iconCls]">
           <AppIcon :name="styles[t.kind].icon" class="size-4" />
