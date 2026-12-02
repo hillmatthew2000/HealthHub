@@ -6,25 +6,36 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, observationTitle, patientName, titleCase } from '@/lib/format'
+import { conceptText, formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
   INTERPRETATIONS,
+  KEEP_INTERPRETATION,
   emptyObservationForm,
   formToObservationInput,
   observationToForm,
   validateObservationForm,
   type ObservationForm,
 } from '@/lib/observationForm'
+import { usePatientNames } from '@/lib/patientNames'
+import { usePrint } from '@/lib/print'
 import { qs } from '@/lib/query'
+import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
+import FormSection from '@/components/FormSection.vue'
+import ObservationComponentsEditor from '@/components/ObservationComponentsEditor.vue'
 import ObservationStatus from '@/components/ObservationStatus.vue'
+import ObservationSummary from '@/components/ObservationSummary.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import ReferenceRangesEditor from '@/components/ReferenceRangesEditor.vue'
+import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
 const auth = useAuthStore()
@@ -50,6 +61,14 @@ const manualPatient = ref(false)
 const confirmDelete = ref(false)
 const deleting = ref(false)
 const deleteError = ref<unknown>(null)
+
+const patientNames = usePatientNames()
+const { printing, printedAt, print } = usePrint()
+
+// The form as loaded or last saved, to tell whether anything has changed.
+const baseline = ref('')
+const dirty = computed(() => loaded.value && !readOnly.value && snapshot(form.value) !== baseline.value)
+const { allowLeave } = useUnsavedChanges(() => dirty.value)
 
 async function loadPatients(): Promise<void> {
   if (!auth.can('patients', 'read')) {
@@ -82,7 +101,12 @@ async function init(): Promise<void> {
     const pre = qs(route.query, 'patient')
     form.value = emptyObservationForm(isUuid(pre) ? pre : '')
   }
-  if (!readOnly.value) await loadPatients()
+  if (readOnly.value) {
+    // The read-only view names the patient when the viewer may read patients.
+    if (original.value && auth.can('patients', 'read')) patientNames.load([observationPatientId(original.value)])
+  } else {
+    await loadPatients()
+  }
   // Keep a preselected patient selectable even if it is not in the first page.
   const pid = form.value.patientId
   if (pid && !patients.value.some((p) => p.id === pid)) {
@@ -94,6 +118,7 @@ async function init(): Promise<void> {
       }
     }
   }
+  baseline.value = snapshot(form.value)
   loaded.value = true
 }
 
@@ -117,7 +142,9 @@ async function submit(): Promise<void> {
     if (props.id) {
       original.value = saved
       form.value = observationToForm(saved)
+      baseline.value = snapshot(form.value)
     } else {
+      allowLeave()
       await router.push(`/observations/${saved.id}`)
     }
   } catch (e) {
@@ -135,6 +162,7 @@ async function remove(): Promise<void> {
   try {
     await api.observations.remove(props.id)
     toast.success('Observation deleted.')
+    allowLeave()
     await router.push('/observations')
   } catch (e) {
     deleteError.value = e
@@ -146,7 +174,14 @@ async function remove(): Promise<void> {
 const title = computed(() => {
   if (!isEdit.value) return 'New observation'
   if (!original.value) return 'Observation'
-  return readOnly.value ? observationTitle(original.value) : `Edit ${observationTitle(original.value)}`
+  return readOnly.value || printing.value ? observationTitle(original.value) : `Edit ${observationTitle(original.value)}`
+})
+
+// Editors print the saved observation as the read-only summary, not the form.
+const printPatientName = computed(() => {
+  const id = original.value ? observationPatientId(original.value) : undefined
+  const p = id ? patients.value.find((x) => x.id === id) : undefined
+  return p ? patientName(p) : patientNames.nameOf(id)
 })
 
 const backTo = computed(() =>
@@ -156,29 +191,44 @@ const backTo = computed(() =>
 
 <template>
   <div class="max-w-4xl">
-    <RouterLink :to="backTo" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+    <RouterLink :to="backTo" class="back-link">
       <AppIcon name="arrow-left" class="size-4" /> {{ backTo === '/observations' ? 'Observations' : 'Back to patient' }}
     </RouterLink>
-    <PageHeader :title="title" :description="readOnly ? 'You can view this observation but not change it.' : 'Fields marked * are required.'">
+    <p v-if="original" class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block">
+      HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.
+      <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
+    </p>
+    <PageHeader :title="title" :description="readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
+      <template v-if="original" #eyebrow>
+        <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
+      </template>
       <template #actions>
-        <ObservationStatus v-if="original" :status="original.status" />
-        <RouterLink v-if="original && form.patientId" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
+        <RouterLink v-if="original && form.patientId && auth.can('patients', 'read')" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
         </RouterLink>
-        <button v-if="original && auth.can('observations', 'delete')" type="button" class="btn btn-danger" @click="confirmDelete = true">
+        <button v-if="original" type="button" class="btn btn-secondary max-sm:hidden" @click="print">
+          <AppIcon name="printer" class="size-4" /> Print
+        </button>
+        <button v-if="original && auth.can('observations', 'delete')" type="button" class="btn btn-danger-soft" @click="confirmDelete = true">
           <AppIcon name="trash" class="size-4" /> Delete
         </button>
       </template>
     </PageHeader>
 
-    <ProblemAlert v-if="loadError" :error="loadError" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" />
 
-    <form v-else-if="loaded" class="space-y-6" novalidate @submit.prevent="submit">
+    <ObservationSummary
+      v-else-if="loaded && readOnly && original"
+      :observation="original"
+      :patient-name="patientNames.nameOf(observationPatientId(original))"
+      :can-open-patient="auth.can('patients', 'read')"
+    />
+
+    <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
 
-      <fieldset :disabled="readOnly" class="space-y-6">
-        <section class="card p-5" aria-labelledby="what-title">
-          <h2 id="what-title" class="mb-4 font-semibold">What was observed</h2>
+      <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
+        <FormSection title="What was observed" description="A code, a description, or both.">
           <div class="grid gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="For example http://loinc.org">
               <input v-bind="attrs" v-model="form.codeSystem" class="input" />
@@ -207,33 +257,36 @@ const backTo = computed(() =>
               <input v-bind="attrs" v-model="form.effective" type="datetime-local" class="input" />
             </FormField>
           </div>
-        </section>
+        </FormSection>
 
-        <section class="card p-5" aria-labelledby="subject-title">
-          <h2 id="subject-title" class="mb-4 font-semibold">Patient</h2>
-          <FormField v-if="!manualPatient && !readOnly" v-slot="{ attrs }" label="Patient" :error="err('subject.reference')" required>
-            <select v-bind="attrs" v-model="form.patientId" class="input">
-              <option value="" disabled>Select a patient</option>
-              <option v-for="p in patients" :key="p.id" :value="p.id">
-                {{ patientName(p) }}{{ p.birthDate ? ` (born ${p.birthDate})` : '' }}
-              </option>
-            </select>
+        <FormSection title="Patient">
+          <FormField
+            v-if="!manualPatient && !readOnly"
+            v-slot="{ attrs }"
+            label="Patient"
+            :error="err('subject.reference')"
+            :hint="`Type to filter the ${patients.length} most recent active patients${patientTotal > patients.length ? ', or search everyone by exact family name, phone number, email or birth date (YYYY-MM-DD)' : ''}.`"
+            required
+          >
+            <PatientPicker
+              :id="attrs.id"
+              v-model="form.patientId"
+              :patients="patients"
+              :invalid="!!attrs['aria-invalid']"
+              :describedby="attrs['aria-describedby']"
+            />
           </FormField>
           <FormField v-else v-slot="{ attrs }" label="Patient ID" :error="err('subject.reference')" hint="The patient's UUID, shown on their record." required>
             <input v-bind="attrs" v-model="form.patientId" class="input font-mono" />
           </FormField>
-          <p v-if="!readOnly" class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            <template v-if="!manualPatient">
-              Showing {{ patients.length }} of {{ patientTotal }} active patients, newest first.
-            </template>
-            <button type="button" class="link" @click="manualPatient = !manualPatient">
+          <p v-if="!readOnly" class="text-muted mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+            <button type="button" class="link min-h-8" @click="manualPatient = !manualPatient">
               {{ manualPatient ? 'Choose from the list instead' : 'Enter a patient ID instead' }}
             </button>
           </p>
-        </section>
+        </FormSection>
 
-        <section class="card p-5" aria-labelledby="value-title">
-          <h2 id="value-title" class="mb-4 font-semibold">Result</h2>
+        <FormSection title="Result">
           <div class="grid gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Value type" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.valueType" class="input">
@@ -271,36 +324,68 @@ const backTo = computed(() =>
                 <option value="false">No</option>
               </select>
             </FormField>
-            <p v-else-if="form.valueType === 'other'" class="text-sm text-slate-500 sm:col-span-4 sm:self-end">
-              This observation has a value type the editor does not support. It is kept unchanged.
+            <p v-else-if="form.valueType === 'other'" class="text-muted text-sm sm:col-span-4 sm:self-end">
+              <template v-if="original && observationValue(original)">
+                The current value, <span class="font-mono text-slate-900 dark:text-white">{{ observationValue(original) }}</span>, is a type this form cannot edit. It is kept unchanged.
+              </template>
+              <template v-else>This observation has a value type the editor does not support. It is kept unchanged.</template>
             </p>
             <FormField v-slot="{ attrs }" label="Interpretation" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.interpretation" class="input">
                 <option value="">None</option>
                 <option v-for="i in INTERPRETATIONS" :key="i.code" :value="i.code">{{ i.display }} ({{ i.code }})</option>
+                <option v-if="form.interpretation === KEEP_INTERPRETATION" :value="KEEP_INTERPRETATION">
+                  Keep {{ conceptText(original?.interpretation?.[0]) || 'existing' }}
+                </option>
               </select>
             </FormField>
             <FormField v-slot="{ attrs }" label="Note" :error="err('note')" class="sm:col-span-6">
               <textarea v-bind="attrs" v-model="form.note" rows="3" class="input" />
             </FormField>
           </div>
-        </section>
+        </FormSection>
+
+        <ReferenceRangesEditor v-model="form.referenceRange" :errors="errors" :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''" />
+        <ObservationComponentsEditor v-model="form.component" :errors="errors" />
       </fieldset>
 
-      <p v-if="original" class="text-xs text-slate-500 dark:text-slate-400">
-        Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.
-        <span class="font-mono select-all">{{ original.id }}</span>
-      </p>
+      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>
+        <span class="inline-flex items-center gap-1">
+          <span class="font-mono select-all">{{ original.id }}</span>
+          <CopyButton :value="original.id" label="Copy observation ID" />
+        </span>
+      </div>
 
-      <div v-if="!readOnly" class="flex justify-end gap-2">
-        <RouterLink :to="backTo" class="btn btn-secondary">Cancel</RouterLink>
-        <button type="submit" class="btn btn-primary" :disabled="saving">
-          {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Record observation' }}
-        </button>
+      <div
+        v-if="!readOnly"
+        class="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-xl sm:border sm:shadow-lg dark:border-slate-800 dark:bg-slate-900/95"
+      >
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <RouterLink :to="backTo" class="btn btn-secondary">Cancel</RouterLink>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            <Spinner v-if="saving" />
+            {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Record observation' }}
+          </button>
+        </div>
       </div>
     </form>
 
-    <div v-else class="card h-96 animate-pulse" aria-busy="true" />
+    <div v-if="loaded && !loadError && !readOnly && original" class="hidden print:block">
+      <ObservationSummary :observation="original" :patient-name="printPatientName" />
+    </div>
+
+    <div v-if="!loaded && !loadError" class="space-y-6" aria-busy="true" aria-label="Loading observation">
+      <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
+        <div class="skeleton h-5 w-40" />
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div v-for="j in 3" :key="j" class="space-y-2">
+            <div class="skeleton h-3 w-24" />
+            <div class="skeleton h-10 w-full" />
+          </div>
+        </div>
+      </div>
+    </div>
 
     <ConfirmDialog
       :open="confirmDelete"

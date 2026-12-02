@@ -8,8 +8,10 @@ import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } fro
 import { type Errors, EMAIL_MAX, fieldError, hasErrors } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import Spinner from '@/components/Spinner.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -47,31 +49,35 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="max-w-xl">
-    <RouterLink to="/profile" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-      <AppIcon name="arrow-left" class="size-4" /> Profile
-    </RouterLink>
+    <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
     <PageHeader
       title="Change email"
       description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in."
     />
 
-    <form class="card space-y-4 p-5" novalidate @submit.prevent="submit">
-      <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the email address" />
-      <p v-if="auth.user" class="text-sm text-slate-600 dark:text-slate-300">
-        Current address: <span class="font-medium">{{ auth.user.email }}</span>
-      </p>
-      <FormField v-slot="{ attrs }" label="New email" :error="fieldError(errors, 'newEmail')" required>
-        <input v-bind="attrs" v-model="form.newEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="email" />
-      </FormField>
-      <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" required>
-        <input v-bind="attrs" v-model="form.confirmEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
-      </FormField>
-      <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" required>
-        <input v-bind="attrs" v-model="form.currentPassword" type="password" class="input" autocomplete="current-password" maxlength="1024" />
-      </FormField>
-      <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+      <div class="card-body space-y-4">
+        <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the email address" />
+        <div v-if="auth.user" class="rounded-lg bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/40">
+          <p class="term">Current address</p>
+          <p class="mt-0.5 font-medium break-all text-slate-900 dark:text-white">{{ auth.user.email }}</p>
+        </div>
+        <FormField v-slot="{ attrs }" label="New email" :error="fieldError(errors, 'newEmail')" required>
+          <input v-bind="attrs" v-model="form.newEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="email" inputmode="email" />
+        </FormField>
+        <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" required>
+          <input v-bind="attrs" v-model="form.confirmEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" inputmode="email" />
+        </FormField>
+        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" hint="Confirms it is you making the change." required>
+          <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
+        </FormField>
+      </div>
+      <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         <RouterLink to="/profile" class="btn btn-secondary">Cancel</RouterLink>
-        <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Saving...' : 'Change email' }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">
+          <Spinner v-if="saving" />
+          {{ saving ? 'Saving...' : 'Change email' }}
+        </button>
       </div>
     </form>
   </div>

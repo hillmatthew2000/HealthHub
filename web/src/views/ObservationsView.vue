@@ -32,6 +32,9 @@ const keys = ['status', 'category', 'code', 'from', 'to', 'patient'] as const
 const pageNo = computed(() => qint(route.query, 'page', 1))
 const limit = computed(() => qint(route.query, 'limit', 20, 1, 100))
 const hasFilters = computed(() => keys.some((k) => qs(route.query, k)))
+const activeFilters = computed(() => keys.filter((k) => qs(route.query, k)).length)
+// On phones the filter form starts collapsed so results are visible first.
+const filtersOpen = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -103,7 +106,28 @@ watch(
       </template>
     </PageHeader>
 
-    <form class="card mb-4 p-4" role="search" aria-label="Filter observations" @submit.prevent="apply()">
+    <button
+      type="button"
+      class="btn btn-secondary mb-3 w-full justify-between md:hidden"
+      aria-controls="observation-filters"
+      :aria-expanded="filtersOpen"
+      @click="filtersOpen = !filtersOpen"
+    >
+      <span class="flex items-center gap-2">
+        <AppIcon name="filter" class="size-4" /> Filters
+        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white">{{ activeFilters }}</span>
+      </span>
+      <AppIcon name="chevron-right" :class="filtersOpen ? 'size-4 rotate-90 transition-transform' : 'size-4 transition-transform'" />
+    </button>
+
+    <form
+      id="observation-filters"
+      :class="['card mb-4 p-4 md:block', filtersOpen ? 'block' : 'hidden']"
+      role="search"
+      aria-label="Filter observations"
+      novalidate
+      @submit.prevent="apply()"
+    >
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div>
           <label for="f-status" class="label">Status</label>
@@ -125,41 +149,69 @@ watch(
         </div>
         <div>
           <label for="f-from" class="label">From</label>
-          <input id="f-from" v-model="filters.from" type="date" class="input" :aria-invalid="localErrors.from ? 'true' : undefined" aria-describedby="f-from-err" />
-          <p v-if="localErrors.from" id="f-from-err" class="mt-1 text-xs text-red-600">From {{ localErrors.from }}</p>
+          <input
+            id="f-from"
+            v-model="filters.from"
+            type="date"
+            class="input"
+            :aria-invalid="localErrors.from ? 'true' : undefined"
+            :aria-describedby="localErrors.from ? 'f-from-err' : undefined"
+          />
+          <p v-if="localErrors.from" id="f-from-err" class="field-error">From {{ localErrors.from }}</p>
         </div>
         <div>
           <label for="f-to" class="label">To</label>
-          <input id="f-to" v-model="filters.to" type="date" class="input" :aria-invalid="localErrors.to ? 'true' : undefined" />
+          <input
+            id="f-to"
+            v-model="filters.to"
+            type="date"
+            class="input"
+            :aria-invalid="localErrors.to ? 'true' : undefined"
+            :aria-describedby="localErrors.to ? 'f-to-err' : undefined"
+          />
+          <p v-if="localErrors.to" id="f-to-err" class="field-error">To {{ localErrors.to }}</p>
         </div>
         <div>
           <label for="f-patient" class="label">Patient ID</label>
-          <input id="f-patient" v-model="filters.patient" class="input font-mono" placeholder="UUID" :aria-invalid="localErrors.patient ? 'true' : undefined" aria-describedby="f-patient-err" />
-          <p v-if="localErrors.patient" id="f-patient-err" class="mt-1 text-xs text-red-600">Patient ID {{ localErrors.patient }}</p>
+          <input
+            id="f-patient"
+            v-model="filters.patient"
+            class="input font-mono"
+            placeholder="UUID"
+            :aria-invalid="localErrors.patient ? 'true' : undefined"
+            :aria-describedby="localErrors.patient ? 'f-patient-err' : undefined"
+          />
+          <p v-if="localErrors.patient" id="f-patient-err" class="field-error">Patient ID {{ localErrors.patient }}</p>
         </div>
       </div>
-      <div class="mt-3 flex justify-end gap-2">
-        <button v-if="hasFilters" type="button" class="btn btn-ghost" @click="clear">Clear</button>
+      <div class="form-actions mt-4">
+        <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
         <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
       </div>
     </form>
 
-    <ProblemAlert v-if="error" :error="error" class="mb-4" />
-
-    <div class="card overflow-hidden">
-      <ObservationTable :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
-      <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
-        <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
-      </EmptyState>
-      <PaginationBar
-        v-if="page && page.total > 0"
-        :page="page.page"
-        :limit="page.limit"
-        :total="page.total"
-        :total-pages="page.totalPages"
-        @update:page="(p) => apply({ page: p > 1 ? p : undefined })"
-        @update:limit="(l) => apply({ limit: l === 20 ? undefined : l })"
-      />
+    <div class="table-card">
+      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <template v-else>
+        <ObservationTable :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
+        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
+          <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
+          <template v-else>Results recorded for patients appear here.</template>
+          <template v-if="hasFilters || auth.can('observations', 'create')" #actions>
+            <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
+            <RouterLink v-else to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New observation</RouterLink>
+          </template>
+        </EmptyState>
+        <PaginationBar
+          v-if="page && page.total > 0"
+          :page="page.page"
+          :limit="page.limit"
+          :total="page.total"
+          :total-pages="page.totalPages"
+          @update:page="(p) => apply({ page: p > 1 ? p : undefined })"
+          @update:limit="(l) => apply({ limit: l === 20 ? undefined : l })"
+        />
+      </template>
     </div>
   </div>
 </template>

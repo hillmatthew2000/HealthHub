@@ -5,12 +5,15 @@ import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { formatDateTime, userName } from '@/lib/format'
+import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
+import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RolePicker from '@/components/RolePicker.vue'
+import Spinner from '@/components/Spinner.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const props = defineProps<{ id: string }>()
@@ -32,6 +35,7 @@ const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user
 const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
+useUnsavedChanges(() => dirty.value)
 
 function reset(u: UserInfo): void {
   user.value = u
@@ -92,11 +96,12 @@ async function save(): Promise<void> {
 
 <template>
   <div class="max-w-3xl">
-    <RouterLink to="/users" class="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-      <AppIcon name="arrow-left" class="size-4" /> Users
-    </RouterLink>
+    <RouterLink to="/users" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Users</RouterLink>
 
-    <ProblemAlert v-if="loadError" :error="loadError" />
+    <template v-if="loadError">
+      <h1 id="page-title" tabindex="-1" class="sr-only">Edit user</h1>
+      <ProblemAlert :error="loadError" />
+    </template>
 
     <template v-else-if="user">
       <PageHeader :title="userName(user)" :description="user.email">
@@ -105,59 +110,90 @@ async function save(): Promise<void> {
         </template>
       </PageHeader>
 
-      <form class="card space-y-5 p-5" novalidate @submit.prevent="save">
-        <ProblemAlert v-if="submitError" :error="submitError" title="Could not update the user" />
-        <p
-          v-if="isSelf"
-          class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          This is your own account. Removing your administrator role or deactivating yourself takes effect when your session
-          refreshes. The API keeps at least one active administrator. Changing your email address signs out your other sessions;
-          this one stays signed in.
-        </p>
+      <form class="card" novalidate :aria-busy="saving" @submit.prevent="save">
+        <div class="card-body space-y-5">
+          <ProblemAlert v-if="submitError" :error="submitError" title="Could not update the user" />
+          <div
+            v-if="isSelf"
+            class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <AppIcon name="info" class="mt-0.5 size-4 shrink-0" />
+            <p>
+              This is your own account. Removing your administrator role or deactivating yourself takes effect when your session
+              refreshes. The API keeps at least one active administrator. Changing your email address signs out your other sessions;
+              this one stays signed in.
+            </p>
+          </div>
 
-        <FormField
-          v-slot="{ attrs }"
-          label="Email"
-          :error="fieldError(errors, 'email')"
-          :hint="isSelf ? undefined : 'Changing the address signs the user out of every session.'"
-          required
-        >
-          <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
-        </FormField>
+          <FormField
+            v-slot="{ attrs }"
+            label="Email"
+            :error="fieldError(errors, 'email')"
+            :hint="isSelf ? undefined : 'Changing the address signs the user out of every session.'"
+            required
+          >
+            <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
+          </FormField>
 
-        <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
+          <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
 
-        <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <input id="user-active" v-model="active" type="checkbox" class="mt-0.5 size-4 accent-brand-600" />
-          <label for="user-active" class="text-sm">
-            <span class="block font-medium">Account active</span>
-            <span class="block text-xs text-slate-500 dark:text-slate-400">Deactivated accounts cannot sign in or refresh their session.</span>
+          <label class="choice">
+            <input id="user-active" v-model="active" type="checkbox" class="checkbox mt-0.5" />
+            <span>
+              <span class="block text-sm font-medium text-slate-900 dark:text-white">Account active</span>
+              <span class="text-muted block text-xs">Deactivated accounts cannot sign in or refresh their session.</span>
+            </span>
           </label>
+
+          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-3 dark:bg-slate-800/40">
+            <div>
+              <dt class="term">Created</dt>
+              <dd class="mt-1">{{ formatDateTime(user.createdAt) }}</dd>
+            </div>
+            <div>
+              <dt class="term">Last sign in</dt>
+              <dd class="mt-1">
+                <template v-if="user.lastLoginAt">{{ formatDateTime(user.lastLoginAt) }}</template>
+                <span v-else class="text-muted">Never</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="term">User ID</dt>
+              <dd class="mt-1 flex items-center gap-1">
+                <span class="min-w-0 font-mono text-xs break-all select-all">{{ user.id }}</span>
+                <CopyButton :value="user.id" label="Copy user ID" />
+              </dd>
+            </div>
+          </dl>
         </div>
 
-        <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div>
-            <dt class="text-xs text-slate-500 uppercase">Created</dt>
-            <dd>{{ formatDateTime(user.createdAt) }}</dd>
+        <div class="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+          <p class="text-muted text-xs"><template v-if="dirty">You have unsaved changes.</template></p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" :disabled="!dirty || saving" @click="reset(user)">Reset</button>
+            <button type="submit" class="btn btn-primary" :disabled="!dirty || saving">
+              <Spinner v-if="saving" />
+              {{ saving ? 'Saving...' : 'Save changes' }}
+            </button>
           </div>
-          <div>
-            <dt class="text-xs text-slate-500 uppercase">Last sign in</dt>
-            <dd>{{ user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never' }}</dd>
-          </div>
-          <div>
-            <dt class="text-xs text-slate-500 uppercase">User ID</dt>
-            <dd class="font-mono text-xs break-all select-all">{{ user.id }}</dd>
-          </div>
-        </dl>
-
-        <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <button type="button" class="btn btn-secondary" :disabled="!dirty || saving" @click="reset(user)">Reset</button>
-          <button type="submit" class="btn btn-primary" :disabled="!dirty || saving">{{ saving ? 'Saving...' : 'Save changes' }}</button>
         </div>
       </form>
     </template>
 
-    <div v-else class="card h-72 animate-pulse" aria-busy="true" />
+    <div v-else class="space-y-6" aria-busy="true" aria-label="Loading user">
+      <div class="space-y-2">
+        <div class="skeleton h-8 w-56" />
+        <div class="skeleton h-4 w-40" />
+      </div>
+      <div class="card space-y-5 p-5">
+        <div class="space-y-2">
+          <div class="skeleton h-3 w-16" />
+          <div class="skeleton h-10 w-full" />
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div v-for="i in 4" :key="i" class="skeleton h-16" />
+        </div>
+      </div>
+    </div>
   </div>
 </template>

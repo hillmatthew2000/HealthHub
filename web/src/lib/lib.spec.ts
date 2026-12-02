@@ -1,13 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import type { Observation, Patient } from '@/api/types'
+import type { Observation, ObservationComponent, Patient } from '@/api/types'
 import { normalizeBaseUrl, readRuntimeConfig } from '@/config'
 import { safeRedirect } from '@/router'
 import { can } from './permissions'
 import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm, validatePatientForm } from './patientForm'
-import { emptyObservationForm, formToObservationInput, observationToForm, validateObservationForm } from './observationForm'
+import {
+  KEEP_INTERPRETATION,
+  emptyComponentRow,
+  emptyObservationForm,
+  emptyRangeRow,
+  formToObservationInput,
+  observationToForm,
+  validateObservationForm,
+} from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
-import { isAbnormal, observationValue, patientName } from './format'
+import {
+  formatRange,
+  formatRelative,
+  formatValue,
+  isAbnormal,
+  observationValue,
+  patientName,
+  referenceRangeQualifiers,
+  referenceRangeText,
+} from './format'
 
 describe('permissions mirror internal/auth/roles.go', () => {
   it.each([
@@ -198,6 +215,105 @@ describe('observation form', () => {
     expect(input).not.toHaveProperty('valueQuantity')
   })
 
+  it('edits reference ranges, keeping who a range applies to and its unit coding', () => {
+    const female = {
+      low: { value: 12, unit: 'g/dL', system: 'http://unitsofmeasure.org', code: 'g/dL' },
+      high: { value: 15.5, unit: 'g/dL', system: 'http://unitsofmeasure.org', code: 'g/dL' },
+      appliesTo: [{ text: 'Female' }],
+      age: { low: { value: 18, unit: 'a' } },
+    }
+    const comparator = { low: { value: 1, comparator: '>' }, high: { value: 9, unit: 'g/dL' } }
+    const stored = { ...observation, referenceRange: [female, comparator] }
+    const f = observationToForm(stored)
+    expect(f.referenceRange.map(({ low, high, unit, text, locked }) => ({ low, high, unit, text, locked }))).toEqual([
+      { low: '12', high: '15.5', unit: 'g/dL', text: '', locked: undefined },
+      { low: '1', high: '9', unit: 'g/dL', text: '', locked: true },
+    ])
+    f.referenceRange[0]!.high = '16'
+    f.referenceRange.push({ ...emptyRangeRow('mmol/L'), low: '-2', text: 'Adult' })
+    const input = formToObservationInput(f, stored)
+    expect(input.referenceRange).toEqual([
+      { ...female, high: { ...female.high, value: 16 } },
+      comparator,
+      { low: { value: -2, unit: 'mmol/L', system: 'http://unitsofmeasure.org', code: 'mmol/L' }, text: 'Adult' },
+    ])
+
+    f.referenceRange = []
+    expect(formToObservationInput(f, stored)).not.toHaveProperty('referenceRange')
+  })
+
+  it('checks reference range limits, including the zero the API drops', () => {
+    const f = observationToForm(observation)
+    f.referenceRange = [
+      emptyRangeRow(),
+      { ...emptyRangeRow(), low: '0', high: '5' },
+      { ...emptyRangeRow(), low: '9', high: '3' },
+      { ...emptyRangeRow(), low: 'abc' },
+      { ...emptyRangeRow(), text: 'Negative' },
+    ]
+    const e = validateObservationForm(f)
+    expect(e['referenceRange[0].low']).toBe('or high limit is required, or add a description')
+    expect(e['referenceRange[1].low']).toBe('cannot be 0 yet, as the API drops it. Leave it blank.')
+    expect(e['referenceRange[2].high']).toBe('must not be lower than the low limit')
+    expect(e['referenceRange[3].low']).toBe('must be a number')
+    expect(Object.keys(e).some((k) => k.startsWith('referenceRange[4]'))).toBe(false)
+    f.referenceRange = Array.from({ length: 11 }, () => ({ ...emptyRangeRow(), text: 'x' }))
+    expect(validateObservationForm(f).referenceRange).toBe('must have at most 10 items')
+  })
+
+  it('edits components and keeps what each one does not show', () => {
+    const systolic: ObservationComponent = {
+      code: { coding: [{ system: 'http://loinc.org', code: '8480-6', display: 'Systolic' }] },
+      valueQuantity: { value: 148, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' },
+      interpretation: [{ coding: [{ code: 'POS' }], text: 'Positive' }],
+      referenceRange: [{ high: { value: 130, unit: 'mm[Hg]' } }],
+    }
+    const diastolic: ObservationComponent = {
+      code: { text: 'Diastolic' },
+      dataAbsentReason: { text: 'Not measured' },
+    }
+    const stored = { ...observation, component: [systolic, diastolic] }
+    const f = observationToForm(stored)
+    // An interpretation the form does not list is kept rather than lost.
+    expect(f.component[0]).toMatchObject({ name: 'Systolic', code: '8480-6', quantityValue: '148', interpretation: KEEP_INTERPRETATION })
+    expect(f.component[1]).toMatchObject({ name: 'Diastolic', valueType: 'none' })
+    expect(formToObservationInput(f, stored).component).toEqual([systolic, diastolic])
+
+    f.component[0]!.quantityValue = '150'
+    f.component[1]!.name = 'Diastolic blood pressure'
+    f.component[1]!.valueType = 'quantity'
+    f.component[1]!.quantityValue = '91'
+    f.component[1]!.quantityUnit = 'mm[Hg]'
+    f.component[1]!.interpretation = 'H'
+    f.component.push({ ...emptyComponentRow(), name: 'Position', valueType: 'string', valueString: 'Sitting' })
+    const [s, d, p] = formToObservationInput(f, stored).component!
+    expect(s).toEqual({ ...systolic, valueQuantity: { value: 150, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' } })
+    expect(d).toEqual({
+      code: { text: 'Diastolic blood pressure' },
+      valueQuantity: { value: 91, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' },
+      interpretation: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation', code: 'H', display: 'High' }] }],
+    })
+    expect(p).toEqual({ code: { coding: [{ system: 'http://loinc.org', display: 'Position' }] }, valueString: 'Sitting' })
+  })
+
+  it('checks each changed component', () => {
+    const f = observationToForm(observation)
+    f.component = [emptyComponentRow(), { ...emptyComponentRow(), name: 'Pulse', valueType: 'integer', valueInteger: '7.5' }]
+    const e = validateObservationForm(f)
+    expect(e['component[0].code']).toBe('or name is required')
+    expect(e['component[0].valueQuantity']).toBe('must be a number')
+    expect(e['component[1].valueInteger']).toBe('must be a whole number')
+  })
+
+  it('keeps an observation interpretation the form does not list', () => {
+    const stored = { ...observation, interpretation: [{ coding: [{ code: 'POS', display: 'Positive' }] }] }
+    const f = observationToForm(stored)
+    expect(f.interpretation).toBe(KEEP_INTERPRETATION)
+    expect(formToObservationInput(f, stored).interpretation).toEqual(stored.interpretation)
+    f.interpretation = ''
+    expect(formToObservationInput(f, stored)).not.toHaveProperty('interpretation')
+  })
+
   it('applies the handler rules for code and subject', () => {
     const f = emptyObservationForm()
     f.patientId = 'not-a-uuid'
@@ -253,5 +369,63 @@ describe('change email form', () => {
       currentPassword: 'correct horse battery',
       newEmail: 'Nora.New@Example.org',
     })
+  })
+})
+
+describe('formatRelative', () => {
+  const now = new Date('2026-12-01T12:00:00Z')
+
+  it.each([
+    ['2026-12-01T11:59:30Z', 'just now'],
+    ['2026-12-01T11:55:00Z', '5 minutes ago'],
+    ['2026-12-01T10:00:00Z', '2 hours ago'],
+    ['2026-11-30T12:00:00Z', 'yesterday'],
+    ['2026-11-24T12:00:00Z', 'last week'],
+    ['2026-09-01T12:00:00Z', '3 months ago'],
+    ['2024-12-01T12:00:00Z', '2 years ago'],
+    ['2026-12-01T15:00:00Z', 'in 3 hours'],
+  ])('%s is %s', (value, expected) => {
+    expect(formatRelative(value, now)).toBe(expected)
+  })
+
+  it('handles missing and invalid values', () => {
+    expect(formatRelative(undefined, now)).toBe('')
+    expect(formatRelative('not a date', now)).toBe('not a date')
+  })
+})
+
+describe('observation values and reference ranges', () => {
+  it('formats every value type the API stores', () => {
+    expect(formatValue({ valueQuantity: { value: 5.4, unit: 'mmol/L' } })).toBe('5.4 mmol/L')
+    expect(formatValue({ valueQuantity: { value: 0.1, comparator: '<', code: 'mg/L' } })).toBe('<0.1 mg/L')
+    expect(formatValue({ valueRange: { low: { value: 2, unit: 'h' }, high: { value: 4, unit: 'h' } } })).toBe('2 to 4 h')
+    expect(formatValue({ valueRatio: { numerator: { value: 1 }, denominator: { value: 64 } } })).toBe('1:64')
+    expect(formatValue({ valueRatio: { numerator: { value: 2, unit: 'mg' }, denominator: { value: 1, unit: 'mL' } } })).toBe('2 mg / 1 mL')
+    expect(formatValue({ valueBoolean: false })).toBe('No')
+    expect(formatValue({ valuePeriod: {} })).toBe('')
+    expect(formatValue({})).toBe('')
+  })
+
+  it('describes open and closed ranges', () => {
+    expect(formatRange({ value: 3.5, unit: 'mmol/L' }, { value: 5, unit: 'mmol/L' })).toBe('3.5 to 5 mmol/L')
+    expect(formatRange({ value: 1, unit: 'g' }, { value: 2, unit: 'kg' })).toBe('1 g to 2 kg')
+    expect(formatRange(undefined, { value: 130, unit: 'mm[Hg]' })).toBe('Up to 130 mm[Hg]')
+    expect(formatRange({ value: 60, unit: 'mL/min' }, undefined)).toBe('At least 60 mL/min')
+    expect(formatRange(undefined, undefined)).toBe('')
+  })
+
+  it('reads a reference range and who it applies to', () => {
+    const range = {
+      low: { value: 12, unit: 'g/dL' },
+      high: { value: 15.5, unit: 'g/dL' },
+      type: { text: 'Normal range' },
+      appliesTo: [{ coding: [{ code: 'female', display: 'Female' }] }],
+      age: { low: { value: 18, unit: 'a' }, high: { value: 65, unit: 'a' } },
+      text: 'Adult reference',
+    }
+    expect(referenceRangeText(range)).toBe('12 to 15.5 g/dL')
+    expect(referenceRangeQualifiers(range)).toEqual(['Normal range', 'Female', 'Age 18 to 65 years', 'Adult reference'])
+    expect(referenceRangeText({ text: 'Negative' })).toBe('Negative')
+    expect(referenceRangeQualifiers({ text: 'Negative' })).toEqual([])
   })
 })

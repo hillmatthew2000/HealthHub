@@ -14,6 +14,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -95,100 +96,109 @@ watch(
       </template>
     </PageHeader>
 
-    <form class="card mb-4 grid gap-3 p-4 md:grid-cols-[1fr_auto_auto_auto]" role="search" @submit.prevent="apply()">
-      <div>
-        <label for="patient-search" class="sr-only">Search patients</label>
-        <div class="relative">
-          <AppIcon name="search" class="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-          <input
-            id="patient-search"
-            v-model="filters.q"
-            type="search"
-            class="input pl-9"
-            placeholder="Family name, phone, email or birth date (YYYY-MM-DD)"
-            aria-describedby="patient-search-hint"
-          />
+    <form class="card mb-4 p-4" role="search" aria-label="Search patients" @submit.prevent="apply()">
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_11rem_12rem_auto]">
+        <div class="col-span-2 md:col-span-1">
+          <label for="patient-search" class="label">Search</label>
+          <div class="relative">
+            <AppIcon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+            <input
+              id="patient-search"
+              v-model="filters.q"
+              type="search"
+              class="input pl-9"
+              placeholder="Family name, phone, email or YYYY-MM-DD"
+              aria-describedby="patient-search-hint"
+              enterkeyhint="search"
+            />
+          </div>
         </div>
-        <p id="patient-search-hint" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Exact match, not case sensitive.
-          <span v-if="searchMode">Searching by {{ searchMode }}.</span>
-        </p>
+        <div>
+          <label for="patient-gender" class="label">Gender</label>
+          <select id="patient-gender" v-model="filters.gender" class="input" @change="apply()">
+            <option value="">Any gender</option>
+            <option v-for="g in GENDERS" :key="g" :value="g">{{ titleCase(g) }}</option>
+          </select>
+        </div>
+        <div>
+          <label for="patient-active" class="label">Status</label>
+          <select id="patient-active" v-model="filters.active" class="input" @change="apply()">
+            <option value="">Any status</option>
+            <option value="true">Active only</option>
+            <option value="false">Inactive only</option>
+          </select>
+        </div>
+        <div class="col-span-2 flex items-end gap-2 md:col-span-1">
+          <button type="submit" class="btn btn-primary flex-1 md:flex-none"><AppIcon name="search" class="size-4" /> Search</button>
+          <button v-if="hasFilters" type="button" class="btn btn-secondary flex-1 md:flex-none" @click="clear">Clear</button>
+        </div>
       </div>
-      <div>
-        <label for="patient-gender" class="sr-only">Gender</label>
-        <select id="patient-gender" v-model="filters.gender" class="input" @change="apply()">
-          <option value="">Any gender</option>
-          <option v-for="g in GENDERS" :key="g" :value="g">{{ titleCase(g) }}</option>
-        </select>
-      </div>
-      <div>
-        <label for="patient-active" class="sr-only">Status</label>
-        <select id="patient-active" v-model="filters.active" class="input" @change="apply()">
-          <option value="">Active and inactive</option>
-          <option value="true">Active only</option>
-          <option value="false">Inactive only</option>
-        </select>
-      </div>
-      <div class="flex items-start gap-2">
-        <button type="submit" class="btn btn-primary">Search</button>
-        <button v-if="hasFilters" type="button" class="btn btn-ghost" @click="clear">Clear</button>
-      </div>
+      <p id="patient-search-hint" class="field-hint">
+        Exact match, not case sensitive.
+        <span v-if="searchMode" class="font-medium text-slate-700 dark:text-slate-300">Searching by {{ searchMode }}.</span>
+      </p>
     </form>
 
-    <ProblemAlert v-if="error" :error="error" class="mb-4" />
-
-    <div class="card overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="table-base" :aria-busy="loading">
-          <caption class="sr-only">Patients</caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Gender</th>
-              <th scope="col">Birth date</th>
-              <th scope="col" class="hidden md:table-cell">Contact</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-if="loading && !page">
-              <tr v-for="i in 5" :key="i">
-                <td colspan="5"><div class="h-4 animate-pulse rounded bg-slate-200 dark:bg-slate-800" /></td>
+    <div class="table-card">
+      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <template v-else>
+        <ProblemAlert v-if="error" :error="error" :retry="load" class="m-4" />
+        <div class="table-scroll">
+          <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
+            <caption class="sr-only">Patients</caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col" class="w-[30%]">Name</th>
+                <th role="columnheader" scope="col">Gender</th>
+                <th role="columnheader" scope="col">Birth date</th>
+                <th role="columnheader" scope="col" class="hidden md:table-cell">Contact</th>
+                <th role="columnheader" scope="col">Status</th>
               </tr>
-            </template>
-            <tr v-for="p in page?.data ?? []" :key="p.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-              <td>
-                <RouterLink :to="`/patients/${p.id}`" class="link">{{ patientName(p) }}</RouterLink>
-              </td>
-              <td>{{ titleCase(p.gender) }}</td>
-              <td class="whitespace-nowrap">
-                <template v-if="p.birthDate">
-                  {{ formatDate(p.birthDate) }}
-                  <span class="text-slate-400">({{ age(p.birthDate) }}y)</span>
-                </template>
-                <span v-else class="text-slate-400">Not recorded</span>
-              </td>
-              <td class="hidden max-w-xs truncate md:table-cell">{{ p.telecom?.[0]?.value ?? '' }}</td>
-              <td>
-                <StatusBadge :tone="p.active ? 'success' : 'neutral'" dot>{{ p.active ? 'Active' : 'Inactive' }}</StatusBadge>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
-        <template v-if="hasFilters">Filters match exactly. Check the spelling, or search by another field.</template>
-        <template v-else-if="auth.can('patients', 'create')">Create the first patient record to get started.</template>
-      </EmptyState>
-      <PaginationBar
-        v-if="page && page.total > 0"
-        :page="page.page"
-        :limit="page.limit"
-        :total="page.total"
-        :total-pages="page.totalPages"
-        @update:page="(p) => apply({ page: p > 1 ? p : undefined })"
-        @update:limit="(l) => apply({ limit: l === 20 ? undefined : l })"
-      />
+            </thead>
+            <tbody role="rowgroup">
+              <TableSkeleton v-if="loading && !page" :cols="['', '', '', 'hidden md:table-cell', '']" />
+              <tr v-for="p in page?.data ?? []" :key="p.id" role="row" class="row-hover">
+                <td role="cell" class="cell-primary">
+                  <RouterLink :to="`/patients/${p.id}`" class="link">{{ patientName(p) }}</RouterLink>
+                </td>
+                <td role="cell" data-label="Gender">{{ titleCase(p.gender) }}</td>
+                <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Birth date">
+                  <template v-if="p.birthDate">
+                    {{ formatDate(p.birthDate) }}
+                    <span v-if="age(p.birthDate) !== undefined" class="text-muted">({{ age(p.birthDate) }}y)</span>
+                  </template>
+                  <span v-else class="text-muted">Not recorded</span>
+                </td>
+                <td role="cell" class="hidden max-w-xs truncate md:table-cell" data-label="Contact">
+                  <template v-if="p.telecom?.[0]?.value">{{ p.telecom[0].value }}</template>
+                  <span v-else class="text-muted">None</span>
+                </td>
+                <td role="cell" data-label="Status">
+                  <StatusBadge :tone="p.active ? 'success' : 'neutral'" dot>{{ p.active ? 'Active' : 'Inactive' }}</StatusBadge>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
+          <template v-if="hasFilters">Search matches whole values exactly. Check the spelling, or search by another field.</template>
+          <template v-else-if="auth.can('patients', 'create')">Create the first patient record to get started.</template>
+          <template v-else>Patient records appear here once staff create them.</template>
+          <template v-if="hasFilters || auth.can('patients', 'create')" #actions>
+            <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear search</button>
+            <RouterLink v-else to="/patients/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New patient</RouterLink>
+          </template>
+        </EmptyState>
+        <PaginationBar
+          v-if="page && page.total > 0"
+          :page="page.page"
+          :limit="page.limit"
+          :total="page.total"
+          :total-pages="page.totalPages"
+          @update:page="(p) => apply({ page: p > 1 ? p : undefined })"
+          @update:limit="(l) => apply({ limit: l === 20 ? undefined : l })"
+        />
+      </template>
     </div>
   </div>
 </template>

@@ -1,4 +1,14 @@
-import type { CodeableConcept, HumanName, Observation, Patient, UserInfo } from '@/api/types'
+import type {
+  CodeableConcept,
+  HumanName,
+  Observation,
+  ObservationValues,
+  Patient,
+  Period,
+  Quantity,
+  ReferenceRange,
+  UserInfo,
+} from '@/api/types'
 
 export function formatName(n: HumanName | undefined): string {
   if (!n) return ''
@@ -61,23 +71,95 @@ export function observationTitle(o: Observation): string {
   return conceptText(o.code) || 'Unknown'
 }
 
-export function observationValue(o: Observation): string {
-  const q = o.valueQuantity
-  if (q && q.value !== undefined) {
-    const unit = q.unit || q.code || ''
-    return `${q.comparator ?? ''}${q.value}${unit ? ` ${unit}` : ''}`
+function quantityUnit(q: Quantity | undefined): string {
+  return q?.unit || q?.code || ''
+}
+
+/** A measured amount such as "5.4 mmol/L" or "<0.1 mg/L". */
+export function formatQuantity(q: Quantity | undefined): string {
+  if (!q || typeof q.value !== 'number') return ''
+  const unit = quantityUnit(q)
+  return `${q.comparator ?? ''}${q.value}${unit ? ` ${unit}` : ''}`
+}
+
+/**
+ * A low to high range such as "3.5 to 5.0 mmol/L", "Up to 130 mm[Hg]" or "At
+ * least 60 mL/min". Both ends are inclusive, as in FHIR.
+ */
+export function formatRange(low: Quantity | undefined, high: Quantity | undefined): string {
+  const lo = formatQuantity(low)
+  const hi = formatQuantity(high)
+  if (lo && hi) {
+    const unit = quantityUnit(low)
+    return unit && unit === quantityUnit(high) && !low?.comparator ? `${low!.value} to ${hi}` : `${lo} to ${hi}`
   }
-  if (o.valueString) return o.valueString
-  if (typeof o.valueBoolean === 'boolean') return o.valueBoolean ? 'Yes' : 'No'
-  if (typeof o.valueInteger === 'number') return String(o.valueInteger)
-  if (o.valueCodeableConcept) return conceptText(o.valueCodeableConcept)
+  if (hi) return `Up to ${hi}`
+  if (lo) return `At least ${lo}`
   return ''
+}
+
+export function formatPeriod(p: Period | undefined): string {
+  const start = formatDateTime(p?.start)
+  const end = formatDateTime(p?.end)
+  if (start && end) return `${start} to ${end}`
+  if (start) return `From ${start}`
+  if (end) return `Until ${end}`
+  return ''
+}
+
+/** The value of an observation or component, whichever value[x] element it has. */
+export function formatValue(v: ObservationValues): string {
+  if (v.valueQuantity) return formatQuantity(v.valueQuantity)
+  if (v.valueString) return v.valueString
+  if (typeof v.valueBoolean === 'boolean') return v.valueBoolean ? 'Yes' : 'No'
+  if (typeof v.valueInteger === 'number') return String(v.valueInteger)
+  if (v.valueCodeableConcept) return conceptText(v.valueCodeableConcept)
+  if (v.valueRange) return formatRange(v.valueRange.low, v.valueRange.high)
+  if (v.valueRatio) {
+    const { numerator, denominator } = v.valueRatio
+    const n = formatQuantity(numerator)
+    const d = formatQuantity(denominator)
+    if (!n || !d) return n
+    // A titer such as 1:64 has no units; anything else reads as a fraction.
+    return quantityUnit(numerator) || quantityUnit(denominator) ? `${n} / ${d}` : `${n}:${d}`
+  }
+  if (v.valueDateTime) return formatDateTime(v.valueDateTime)
+  if (v.valueTime) return formatDateTime(v.valueTime)
+  if (v.valuePeriod) return formatPeriod(v.valuePeriod)
+  return ''
+}
+
+export function observationValue(o: Observation): string {
+  return formatValue(o)
+}
+
+/** The main line of a reference range: its limits, or else its text. */
+export function referenceRangeText(r: ReferenceRange): string {
+  return formatRange(r.low, r.high) || r.text?.trim() || ''
+}
+
+// UCUM time units used for ages in reference ranges.
+const AGE_UNITS: Record<string, string> = { a: 'years', mo: 'months', wk: 'weeks', d: 'days' }
+
+function ageQuantity(q: Quantity | undefined): Quantity | undefined {
+  const unit = quantityUnit(q)
+  return q && AGE_UNITS[unit] ? { ...q, unit: AGE_UNITS[unit] } : q
+}
+
+/** Who or what a reference range applies to, such as "Normal range, Female, Age 18 to 65 years". */
+export function referenceRangeQualifiers(r: ReferenceRange): string[] {
+  const out = [conceptText(r.type), ...(r.appliesTo ?? []).map(conceptText)]
+  const ageRange = formatRange(ageQuantity(r.age?.low), ageQuantity(r.age?.high))
+  if (ageRange) out.push(`Age ${ageRange.charAt(0).toLowerCase()}${ageRange.slice(1)}`)
+  // Text that adds to the limits is shown too; text alone is the main line.
+  if (formatRange(r.low, r.high) && r.text?.trim()) out.push(r.text.trim())
+  return out.filter(Boolean)
 }
 
 const abnormalCodes = new Set(['A', 'AA', 'HH', 'LL', 'H', 'L'])
 
-/** Matches Observation.IsAbnormal in the Go models. */
-export function isAbnormal(o: Observation): boolean {
+/** Matches Observation.IsAbnormal in the Go models. Works for components too. */
+export function isAbnormal(o: { interpretation?: CodeableConcept[] }): boolean {
   return (o.interpretation ?? []).some((i) => (i.coding ?? []).some((c) => c.code && abnormalCodes.has(c.code)))
 }
 
@@ -96,4 +178,29 @@ export function shortId(id: string | undefined): string {
 
 export function titleCase(s: string): string {
   return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
+}
+
+const relativeFmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const relativeSteps: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['second', 60],
+  ['minute', 60],
+  ['hour', 24],
+  ['day', 7],
+  ['week', 4.35],
+  ['month', 12],
+  ['year', Infinity],
+]
+
+/** A short relative time such as "2 hours ago", "yesterday" or "in 3 days". */
+export function formatRelative(value: string | Date | undefined, now: Date | number = Date.now()): string {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return typeof value === 'string' ? value : ''
+  let amount = (d.getTime() - Number(now)) / 1000
+  if (Math.abs(amount) < 45) return 'just now'
+  for (const [unit, size] of relativeSteps) {
+    if (Math.abs(amount) < size) return relativeFmt.format(Math.round(amount), unit)
+    amount /= size
+  }
+  return formatDateTime(d.toISOString())
 }

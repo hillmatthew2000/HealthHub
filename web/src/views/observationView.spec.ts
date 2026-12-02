@@ -1,0 +1,206 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import { RouterView } from 'vue-router'
+import { api } from '@/api'
+import type { Observation, Patient, Role } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import { hasUnsavedChanges, resetUnsavedChanges } from '@/lib/unsavedChanges'
+import { byText, flush, mount, type Mounted } from '@/test/mount'
+import ObservationFormView from './ObservationFormView.vue'
+
+const PID = '11111111-1111-4111-8111-111111111111'
+const OID = '44444444-4444-4444-8444-444444444444'
+
+const jane: Patient = {
+  id: PID,
+  active: true,
+  name: [{ given: ['Jane'], family: 'Doe' }],
+  gender: 'female',
+  birthDate: '1984-03-12',
+  createdAt: '',
+  updatedAt: '',
+}
+
+const observation: Observation = {
+  id: OID,
+  status: 'final',
+  code: { coding: [{ system: 'http://loinc.org', code: '2345-7', display: 'Glucose' }] },
+  subject: { reference: `Patient/${PID}` },
+  effectiveDateTime: '2026-11-30T10:00:00Z',
+  valueQuantity: { value: 5.4, unit: 'mmol/L' },
+  referenceRange: [{ low: { value: 3.9, unit: 'mmol/L' }, high: { value: 5.6, unit: 'mmol/L' } }],
+  createdAt: '2026-11-30T10:05:00Z',
+  updatedAt: '2026-11-30T10:05:00Z',
+}
+
+let mounted: Mounted | undefined
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false
+  }
+})
+
+beforeEach(() => {
+  vi.spyOn(api.observations, 'get').mockResolvedValue(observation)
+  vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [jane], page: 1, limit: 100, total: 1, totalPages: 1 })
+  vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+})
+
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  resetUnsavedChanges()
+  sessionStorage.clear()
+})
+
+async function open(roles: Role[]) {
+  const Shell = { render: () => h(RouterView) }
+  mounted = await mount(Shell, {}, {}, [
+    { path: '/', component: { render: () => null } },
+    { path: '/observations/:id', component: ObservationFormView, props: true },
+  ])
+  useAuthStore().applySession({
+    token: 't',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    user: { id: 'u1', email: 'a@example.com', firstName: 'Avery', lastName: 'Admin', roles, active: true, createdAt: '' },
+  })
+  await mounted.router.push(`/observations/${OID}`)
+  await flush()
+  await flush()
+  return mounted.el
+}
+
+describe('observation page printing', () => {
+  it('prints the saved observation as a summary for editors, not the form', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const el = await open(['admin'])
+    expect(el.querySelector('h1')!.textContent).toContain('Edit Glucose')
+    expect(el.querySelector('form')!.classList).toContain('print:hidden')
+
+    const printOnly = el.querySelector<HTMLElement>('.print\\:block:not(p)')!
+    expect(printOnly.classList).toContain('hidden')
+    expect(printOnly.querySelector('input, select, textarea')).toBeNull()
+    expect(printOnly.textContent).toContain('5.4 mmol/L')
+    expect(printOnly.textContent).toContain('3.9 to 5.6 mmol/L')
+    expect(printOnly.textContent).toContain('Jane Doe')
+
+    byText<HTMLButtonElement>(el, 'button', 'Print')!.click()
+    await flush()
+    expect(print).toHaveBeenCalledOnce()
+    // On paper the heading names the observation rather than the editing task.
+    expect(el.querySelector('h1')!.textContent?.trim()).toBe('Glucose')
+    const banner = el.querySelector('p.print\\:block')!.textContent!.replace(/\s+/g, ' ')
+    expect(banner).toContain('HealthHub observation, as last saved, printed')
+    expect(banner).toContain('Confidential')
+    expect(banner).not.toContain('Unsaved changes')
+
+    window.dispatchEvent(new Event('afterprint'))
+    await flush()
+    expect(el.querySelector('h1')!.textContent).toContain('Edit Glucose')
+  })
+
+  it('says when unsaved edits are left out of the printout', async () => {
+    const el = await open(['admin'])
+    const value = el.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!
+    value.value = '6.1'
+    value.dispatchEvent(new Event('input'))
+    window.dispatchEvent(new Event('beforeprint'))
+    await flush()
+    expect(el.querySelector('p.print\\:block')!.textContent).toContain('Unsaved changes are not included.')
+  })
+
+  it('offers Print on the read-only view too, without a second summary', async () => {
+    const el = await open(['nurse'])
+    expect(el.querySelector('form')).toBeNull()
+    expect(byText(el, 'button', 'Print')).toBeTruthy()
+    expect(el.querySelectorAll('#obs-result-title')).toHaveLength(1)
+    expect(el.querySelector('p.print\\:block')!.textContent).not.toContain('as last saved')
+  })
+})
+
+describe('observation form reference ranges and components', () => {
+  function field(root: ParentNode, label: string, nth = 0): HTMLInputElement | HTMLSelectElement {
+    const labels = [...root.querySelectorAll('label')].filter((l) => l.textContent?.replace('*', '').trim() === label)
+    return document.getElementById(labels[nth]!.htmlFor) as HTMLInputElement | HTMLSelectElement
+  }
+
+  function set(el: HTMLInputElement | HTMLSelectElement, value: string): void {
+    el.value = value
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input'))
+  }
+
+  function section(el: HTMLElement, title: string): HTMLElement {
+    return byText<HTMLElement>(el, 'h2', title)!.closest('section')!
+  }
+
+  it('lets editors change a reference range and saves it', async () => {
+    const update = vi.spyOn(api.observations, 'update').mockImplementation(async (_id, o) => ({ ...observation, ...o }) as Observation)
+    const el = await open(['admin'])
+    expect(el.textContent).not.toContain('cannot be edited here')
+    const ranges = section(el, 'Reference range')
+    expect((field(ranges, 'Low limit') as HTMLInputElement).value).toBe('3.9')
+    expect((field(ranges, 'Unit') as HTMLInputElement).value).toBe('mmol/L')
+    expect(hasUnsavedChanges()).toBe(false)
+
+    set(field(ranges, 'High limit'), '6')
+    await flush()
+    expect(hasUnsavedChanges()).toBe(true)
+
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).toHaveBeenCalledOnce()
+    expect(update.mock.calls[0]![1].referenceRange).toEqual([
+      { low: { value: 3.9, unit: 'mmol/L' }, high: { value: 6, unit: 'mmol/L' } },
+    ])
+    expect(hasUnsavedChanges()).toBe(false)
+  })
+
+  it('stops a zero limit, which the API would drop, before saving', async () => {
+    const update = vi.spyOn(api.observations, 'update')
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    set(field(ranges, 'Low limit'), '0')
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).not.toHaveBeenCalled()
+    const low = field(ranges, 'Low limit')
+    expect(low.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(low)
+    expect(ranges.textContent).toContain('Low limit cannot be 0 yet, as the API drops it.')
+  })
+
+  it('adds and removes rows, moving focus to where the user is working', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    // The new range starts in the result's unit, with focus on its first field.
+    expect(document.activeElement).toBe(field(ranges, 'Low limit', 1))
+    expect((field(ranges, 'Unit', 1) as HTMLInputElement).value).toBe('mmol/L')
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.querySelectorAll('fieldset')).toHaveLength(1)
+    expect(document.activeElement).toBe(field(ranges, 'Low limit'))
+    expect(ranges.querySelector('[role="status"]')!.textContent).toBe('Reference range 1 removed.')
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.textContent).toContain('No reference range.')
+    expect(document.activeElement).toBe(byText(ranges, 'button', 'Add range'))
+
+    const components = section(el, 'Components')
+    expect(components.textContent).toContain('No components.')
+    byText<HTMLButtonElement>(components, 'button', 'Add component')!.click()
+    await flush()
+    const name = field(components, 'Name')
+    expect(document.activeElement).toBe(name)
+    set(name, 'Systolic blood pressure')
+    await flush()
+    expect(components.querySelector('[aria-label="Remove component 1, Systolic blood pressure"]')).toBeTruthy()
+  })
+})

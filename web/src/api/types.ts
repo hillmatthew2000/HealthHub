@@ -216,7 +216,47 @@ export interface ObservationCategory {
   text?: string
 }
 
-interface ObservationCore {
+export interface Range {
+  low?: Quantity
+  high?: Quantity
+}
+
+export interface Ratio {
+  numerator?: Quantity
+  denominator?: Quantity
+}
+
+export interface ReferenceRange {
+  low?: Quantity
+  high?: Quantity
+  type?: CodeableConcept
+  appliesTo?: CodeableConcept[]
+  age?: Range
+  text?: string
+}
+
+/** The value[x] elements an observation or one of its components may carry. */
+export interface ObservationValues {
+  valueQuantity?: Quantity
+  valueCodeableConcept?: CodeableConcept
+  valueString?: string
+  valueBoolean?: boolean
+  valueInteger?: number
+  valueRange?: Range
+  valueRatio?: Ratio
+  valueTime?: string
+  valueDateTime?: string
+  valuePeriod?: Period
+  dataAbsentReason?: CodeableConcept
+}
+
+export interface ObservationComponent extends ObservationValues {
+  code: CodeableConcept
+  interpretation?: CodeableConcept[]
+  referenceRange?: ReferenceRange[]
+}
+
+interface ObservationCore extends ObservationValues {
   id: string
   status: ObservationStatus
   category?: ObservationCategory[]
@@ -224,21 +264,21 @@ interface ObservationCore {
   subject: Reference
   effectiveDateTime: string
   issued?: string
-  valueQuantity?: Quantity
-  valueCodeableConcept?: CodeableConcept
-  valueString?: string
-  valueBoolean?: boolean
-  valueInteger?: number
   interpretation?: CodeableConcept[]
   note?: Annotation[]
+  bodySite?: CodeableConcept
+  method?: CodeableConcept
+  referenceRange?: ReferenceRange[]
+  component?: ObservationComponent[]
   createdAt: string
   updatedAt: string
   createdBy?: string
 }
 
 /**
- * The API accepts more FHIR elements (reference ranges, components and so
- * on). The UI does not edit them but keeps them intact on update.
+ * The API accepts more FHIR elements (performers, specimens and so on). The
+ * UI does not edit them, or reference ranges and components, but keeps them
+ * intact on update.
  */
 type ExtraElements = { [extra: string]: unknown }
 
