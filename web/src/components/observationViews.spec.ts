@@ -178,7 +178,40 @@ describe('PatientPicker', () => {
     key(input, 'Enter')
     await flush()
     expect(options()).toHaveLength(0)
-    expect(listbox.textContent).toContain('No patients with the family name "Zed Nobody" or the family name "Nobody".')
+    expect(listbox.textContent).toContain(
+      'No patients with the family name "Zed Nobody" or the family name "Nobody" and a given name starting "Zed".',
+    )
+  })
+
+  it('narrows the last word search to the given name typed before it', async () => {
+    const anna = { ...patient(ID3, 'Anna', 'Berg'), name: [{ given: ['Anna', 'Maria'], family: 'Berg' }] }
+    const erik = patient('44444444-4444-4444-8444-444444444444', 'Erik', 'Berg')
+    const list = vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [erik, anna], page: 1, limit: 50, total: 2, totalPages: 1 })
+    const { input, options, listbox } = await setup()
+    await type(input, 'anna  berg')
+    const offer = options().find((o) => o.textContent?.includes('and a given name starting "anna"'))!
+    expect(offer.textContent).toContain('Search all patients with the family name "berg" and a given name starting "anna"')
+    offer.click()
+    await flush()
+    expect(list).toHaveBeenLastCalledWith({ family: 'berg', limit: 50 })
+    const names = options().filter((o) => !o.textContent?.includes('Search all patients'))
+    expect(names.map((o) => o.textContent)).toEqual([expect.stringContaining('Anna Maria Berg')])
+
+    // A middle name and a prefix count too.
+    await type(input, 'mar berg')
+    options().find((o) => o.textContent?.includes('given name starting "mar"'))!.click()
+    await flush()
+    expect(options().filter((o) => !o.textContent?.includes('Search all patients')).map((o) => o.textContent)).toEqual([
+      expect.stringContaining('Anna Maria Berg'),
+    ])
+
+    // A given name nobody has shows the whole family rather than nothing.
+    await type(input, 'Ana Berg')
+    options().find((o) => o.textContent?.includes('given name starting "Ana"'))!.click()
+    await flush()
+    expect(listbox.textContent).toContain('No given name starts with "Ana". Showing everyone with the family name "Berg".')
+    const shown = options().filter((o) => !o.textContent?.includes('Search all patients'))
+    expect(shown.map((o) => o.textContent)).toEqual([expect.stringContaining('Erik Berg'), expect.stringContaining('Anna Maria Berg')])
   })
 
   it('searches every patient by exact phone number, ignoring its formatting', async () => {

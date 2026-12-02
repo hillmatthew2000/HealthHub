@@ -15,6 +15,7 @@ import {
 } from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
+import { describeGivenFamily, givenFamilySearch, matchesGivenNames } from './patientSearch'
 import {
   formatRange,
   formatRelative,
@@ -455,5 +456,34 @@ describe('observationListValue', () => {
   it('is empty when nothing has a value', () => {
     expect(observationListValue(panel([]))).toBe('')
     expect(observationListValue(panel([{ code: { text: 'Pending' }, dataAbsentReason: { text: 'Not performed' } }]))).toBe('')
+  })
+})
+
+describe('given and family name search', () => {
+  it('reads several words as given names then a family name', () => {
+    expect(givenFamilySearch('  Anna   Maria Berg ')).toEqual({ family: 'Berg', given: ['Anna', 'Maria'] })
+    expect(givenFamilySearch('Anna van der Berg')).toEqual({ family: 'Berg', given: ['Anna', 'van', 'der'] })
+  })
+
+  it('does not apply to one word, contacts, dates or a trailing initial', () => {
+    for (const q of ['', 'Berg', 'Anna 1984', 'anna@example.com x', 'Anna B']) expect(givenFamilySearch(q)).toBeNull()
+  })
+
+  it('matches given names by prefix, in any order, not case sensitive', () => {
+    const p = { name: [{ given: ['Anna', 'Maria'], family: 'Berg' }, { given: ['Annie'], family: 'Berg', use: 'nickname' as const }] }
+    expect(matchesGivenNames(p, ['anna'])).toBe(true)
+    expect(matchesGivenNames(p, ['MAR', 'ann'])).toBe(true)
+    expect(matchesGivenNames(p, ['annie'])).toBe(true)
+    // Both words must match the same name entry.
+    expect(matchesGivenNames(p, ['annie', 'maria'])).toBe(false)
+    expect(matchesGivenNames(p, ['erik'])).toBe(false)
+    expect(matchesGivenNames({ name: [{ given: ['Mary Ann'], family: 'Lee' }] }, ['ann'])).toBe(true)
+    expect(matchesGivenNames({}, ['ann'])).toBe(false)
+    expect(matchesGivenNames({}, [])).toBe(true)
+  })
+
+  it('describes the search', () => {
+    expect(describeGivenFamily({ family: 'Berg', given: ['Anna'] })).toBe('the family name "Berg" and a given name starting "Anna"')
+    expect(describeGivenFamily({ family: 'Berg', given: ['Anna', 'M'] })).toBe('the family name "Berg" and given names starting "Anna M"')
   })
 })

@@ -4,6 +4,7 @@ import { api } from '@/api'
 import type { Patient, PatientQuery } from '@/api/types'
 import { formatDate, patientName, shortId } from '@/lib/format'
 import { parsePatientSearch } from '@/lib/patientForm'
+import { describeGivenFamily, givenFamilySearch, matchesGivenNames } from '@/lib/patientSearch'
 import { isEmail, isIsoDate } from '@/lib/validation'
 import AppIcon from './AppIcon.vue'
 import Spinner from './Spinner.vue'
@@ -14,7 +15,8 @@ import Spinner from './Spinner.vue'
 // search of every patient is an explicit option rather than a request on
 // each keystroke. Several words offer two family name searches: the whole
 // text, for names such as "van der Berg", and the last word, for a given
-// name followed by a family name.
+// name followed by a family name. That second search keeps only patients
+// whose given names start with the words typed before the family name.
 
 const props = defineProps<{
   modelValue: string
@@ -34,6 +36,8 @@ const optionId = (i: number) => `pp-opt-${uid}-${i}`
 interface Lookup {
   by: 'family' | 'birthdate' | 'phone' | 'email'
   value: string
+  /** Given names typed before the family name, to narrow the results by. */
+  given?: string[]
 }
 
 /** Shorter runs of digits are more likely a birth year or part of an ID. */
@@ -55,14 +59,14 @@ function lookupsFor(q: string): Lookup[] {
     return s.replace(/\D/g, '').length >= MIN_PHONE_DIGITS ? [{ by: 'phone', value: s }] : []
   }
   if (/\d/.test(s)) return []
-  const words = s.split(' ')
-  const last = words[words.length - 1]!
   // The API cannot search a given and a family name together, so several
-  // words offer the whole text as one family name and the last word alone.
-  if (words.length > 1 && last.length > 1) {
+  // words offer the whole text as one family name and the last word alone,
+  // narrowed here by the given names.
+  const split = givenFamilySearch(s)
+  if (split) {
     return [
       { by: 'family', value: s },
-      { by: 'family', value: last },
+      { by: 'family', value: split.family, given: split.given },
     ]
   }
   return [{ by: 'family', value: s }]
@@ -78,7 +82,7 @@ function keyOf(l: Lookup): string {
   // Family names compare the way the API normalises them: lower case, with
   // runs of spaces collapsed.
   const v = l.by === 'phone' ? normContact(l.value) : l.by === 'birthdate' ? l.value : l.value.toLowerCase().replace(/\s+/g, ' ')
-  return `${l.by}:${v}`
+  return l.given?.length ? `${l.by}:${v}:${l.given.join(' ').toLowerCase()}` : `${l.by}:${v}`
 }
 
 function toQuery(l: Lookup): PatientQuery {
@@ -91,7 +95,7 @@ function toQuery(l: Lookup): PatientQuery {
 function describe(l: Lookup): string {
   switch (l.by) {
     case 'family':
-      return `the family name "${l.value}"`
+      return l.given?.length ? describeGivenFamily({ family: l.value, given: l.given }) : `the family name "${l.value}"`
     case 'birthdate':
       return `the birth date ${formatDate(l.value)}`
     case 'phone':
@@ -108,7 +112,7 @@ function hint(l: Lookup, all: Lookup[]): string {
       if (all.length < 2) return 'Exact match, not case sensitive.'
       return l === all[0]
         ? 'The whole text as one family name. Exact match, not case sensitive.'
-        : 'The last word as the family name, after a given name.'
+        : 'The last word as the family name, then given names that start with the words before it.'
     case 'birthdate':
       return 'Exact date.'
     case 'phone':
@@ -126,6 +130,12 @@ const input = ref<HTMLInputElement | null>(null)
 const found = ref<Patient[]>([])
 /** The patient IDs each finished lookup returned, by lookup key. */
 const results = ref(new Map<string, string[]>())
+/**
+ * Given and family name lookups where no given name matched, by key, with
+ * everyone of that family name shown instead. A typo in the given name
+ * should not hide the right patient.
+ */
+const widened = ref(new Set<string>())
 const searching = ref(false)
 /** The most recent lookup, running or finished. */
 const searched = ref<Lookup | null>(null)
@@ -211,6 +221,13 @@ const status = computed(() => {
   return n === 0 ? 'No matching patients.' : `${n} ${n === 1 ? 'patient' : 'patients'} found.`
 })
 
+/** Says when a given name matched nobody and the whole family is shown instead. */
+const widenedNote = computed(() => {
+  const l = done.value.find((x) => widened.value.has(keyOf(x)))
+  if (!l?.given) return ''
+  return `No given name starts with "${l.given.join(' ')}". Showing everyone with the family name "${l.value}".`
+})
+
 const emptyText = computed(() => {
   if (searching.value) return 'Searching...'
   if (searchedAll.value) return `No patients with ${current.value.map(describe).join(' or ')}.`
@@ -263,9 +280,14 @@ async function lookup(l: Lookup): Promise<void> {
     const page = await api.patients.list({ ...toQuery(l), limit: 50 })
     const ids = new Set(found.value.map((p) => p.id))
     found.value = [...found.value, ...page.data.filter((p) => !ids.has(p.id))]
+    const narrowed = l.given?.length ? page.data.filter((p) => matchesGivenNames(p, l.given!)) : page.data
+    const widen = narrowed.length === 0 && page.data.length > 0
+    widened.value = new Set(widened.value)
+    if (widen) widened.value.add(keyOf(l))
+    else widened.value.delete(keyOf(l))
     results.value = new Map(results.value).set(
       keyOf(l),
-      page.data.map((p) => p.id),
+      (widen ? page.data : narrowed).map((p) => p.id),
     )
     open.value = true
     searching.value = false
@@ -396,6 +418,10 @@ watch(active, async (i) => {
       aria-label="Patients"
       class="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
     >
+      <li v-if="widenedNote" class="flex gap-2 px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="presentation">
+        <AppIcon name="info" class="size-4 shrink-0" />
+        <span>{{ widenedNote }}</span>
+      </li>
       <li
         v-for="(item, i) in items"
         :id="optionId(i)"
