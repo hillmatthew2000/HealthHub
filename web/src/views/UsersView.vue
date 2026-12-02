@@ -5,9 +5,10 @@ import { api } from '@/api'
 import type { Page, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { initials, userName } from '@/lib/format'
-import { compactQuery, qint } from '@/lib/query'
+import { compactQuery, qint, replaceQuery } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
@@ -41,7 +42,7 @@ async function load(): Promise<void> {
 }
 
 function go(p: number, l = limit.value): void {
-  void router.replace({ query: compactQuery({ page: p > 1 ? p : undefined, limit: l === 20 ? undefined : l }) })
+  void replaceQuery(router, compactQuery({ page: p > 1 ? p : undefined, limit: l === 20 ? undefined : l }))
 }
 
 watch(() => route.query, () => void load(), { immediate: true })
@@ -57,6 +58,7 @@ watch(() => route.query, () => void load(), { immediate: true })
       </template>
     </PageHeader>
 
+    <ListStatus :page="page" :loading="loading" :noun="['user', 'users']" />
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>

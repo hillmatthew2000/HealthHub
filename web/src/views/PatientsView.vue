@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Gender, Page, Patient, PatientQuery } from '@/api/types'
@@ -8,9 +8,10 @@ import { useAuthStore } from '@/stores/auth'
 import { age, formatDate, patientName, titleCase } from '@/lib/format'
 import { parsePatientSearch } from '@/lib/patientForm'
 import { collapseSpaces, describeGivenFamily, givenFamilySearch, matchesGivenNames } from '@/lib/patientSearch'
-import { compactQuery, qint, qs } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
@@ -89,8 +90,9 @@ async function load(): Promise<void> {
 }
 
 function apply(extra: Record<string, string | number | undefined> = {}): void {
-  void router.replace({
-    query: compactQuery({
+  void replaceQuery(
+    router,
+    compactQuery({
       q: filters.q.trim(),
       gender: filters.gender,
       active: filters.active,
@@ -98,13 +100,15 @@ function apply(extra: Record<string, string | number | undefined> = {}): void {
       limit: limit.value === 20 ? undefined : limit.value,
       ...extra,
     }),
-  })
+  )
 }
 
 /** Runs the search again, reading the text as given names then a family name. */
 function searchGivenFamily(): void {
   filters.match = 'given'
   apply()
+  // The button goes with the empty result; the choice it made stays.
+  void nextTick(() => focusFirstVisible('input[name="patient-match"]:checked', '#patient-search'))
 }
 
 function clear(): void {
@@ -113,6 +117,8 @@ function clear(): void {
   filters.active = ''
   filters.match = ''
   apply()
+  // Clear goes once nothing is filtered, so start the next search instead.
+  focusFirstVisible('#patient-search')
 }
 
 /** The whole text found nobody as one family name, so the other reading is worth offering. */
@@ -207,6 +213,7 @@ watch(
       </fieldset>
     </form>
 
+    <ListStatus :page="page" :loading="loading" :noun="['patient', 'patients']" :filtered="hasFilters" />
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>

@@ -11,6 +11,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
@@ -298,6 +299,7 @@ function onTabKey(e: KeyboardEvent): void {
         class="print:mt-6"
       >
         <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
+        <ListStatus :page="obs" :loading="obsLoading" :noun="['observation', 'observations']" />
         <div class="table-card">
           <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>

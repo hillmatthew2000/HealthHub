@@ -8,10 +8,12 @@ import { useAuthStore } from '@/stores/auth'
 import { observationPatientId, titleCase } from '@/lib/format'
 import { CATEGORIES } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
-import { compactQuery, qint, qs } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -71,19 +73,26 @@ function validate(): boolean {
 }
 
 function apply(extra: Record<string, string | number | undefined> = {}): void {
-  if (!validate()) return
-  void router.replace({
-    query: compactQuery({
+  if (!validate()) {
+    void focusFirstInvalid(document.getElementById('observation-filters') ?? document)
+    return
+  }
+  void replaceQuery(
+    router,
+    compactQuery({
       ...Object.fromEntries(keys.map((k) => [k, filters[k].trim()])),
       limit: limit.value === 20 ? undefined : limit.value,
       ...extra,
     }),
-  })
+  )
 }
 
 function clear(): void {
   for (const k of keys) filters[k] = ''
   apply()
+  // Clear goes once nothing is filtered: move to the filters, or on phones
+  // to the button that opens them.
+  focusFirstVisible('#f-status', '[aria-controls="observation-filters"]')
 }
 
 watch(
@@ -193,6 +202,7 @@ watch(
       </div>
     </form>
 
+    <ListStatus :page="page" :loading="loading" :noun="['observation', 'observations']" :filtered="hasFilters" />
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>

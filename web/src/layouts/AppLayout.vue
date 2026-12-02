@@ -10,6 +10,7 @@ import HealthBadge from '@/components/HealthBadge.vue'
 import SessionExpiryDialog from '@/components/SessionExpiryDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UnsavedChangesDialog from '@/components/UnsavedChangesDialog.vue'
+import { isQuietNavigation } from '@/lib/query'
 import { confirmDiscard } from '@/lib/unsavedChanges'
 
 const auth = useAuthStore()
@@ -58,7 +59,9 @@ const roleText = computed(() => auth.roles.map((r) => ROLE_LABELS[r] ?? r).join(
 // the new page, and close the mobile menu. Record pages draw their heading
 // only once the record loads, so keep looking for a while, but only while
 // focus stays where the navigation left it: never take it back from
-// somewhere the user has since moved it.
+// somewhere the user has since moved it. Applying filters or changing page
+// on a list is not a new page: focus stays on the control the user pressed,
+// and the list announces its results itself.
 const TITLE_WAIT_MS = 10_000
 const TITLE_POLL_MS = 100
 
@@ -78,6 +81,7 @@ watch(
   () => route.fullPath,
   async (path) => {
     mobileOpen.value = false
+    if (isQuietNavigation(path)) return
     await nextTick()
     setTimeout(() => focusTitle(path, document.activeElement, 0), 50)
   },

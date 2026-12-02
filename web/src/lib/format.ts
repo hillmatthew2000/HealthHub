@@ -258,3 +258,25 @@ export function formatRelative(value: string | Date | undefined, now: Date | num
   }
   return formatDateTime(d.toISOString())
 }
+
+/** The paging figures of a list response, all describeResults needs. */
+export interface ResultsPage {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+/**
+ * A short sentence for what a list now shows, for screen readers: "No
+ * matching patients.", "3 patients found." or "Showing 21 to 40 of 45
+ * observations, page 2 of 3.". Filtered lists say "found" and "matching".
+ */
+export function describeResults(p: ResultsPage, [one, many]: readonly [string, string], filtered = false): string {
+  if (p.total === 0) return filtered ? `No matching ${many}.` : `No ${many}.`
+  const noun = p.total === 1 ? one : many
+  if (p.totalPages <= 1) return `${p.total.toLocaleString()} ${noun}${filtered ? ' found' : ''}.`
+  const first = (p.page - 1) * p.limit + 1
+  const last = Math.min(p.page * p.limit, p.total)
+  return `Showing ${first.toLocaleString()} to ${last.toLocaleString()} of ${p.total.toLocaleString()} ${filtered ? 'matching ' : ''}${many}, page ${p.page} of ${p.totalPages}.`
+}
