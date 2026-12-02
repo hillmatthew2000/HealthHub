@@ -4,7 +4,7 @@ import { RouterView } from 'vue-router'
 import { api } from '@/api'
 import type { Observation, Patient, Role } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { resetUnsavedChanges } from '@/lib/unsavedChanges'
+import { hasUnsavedChanges, resetUnsavedChanges } from '@/lib/unsavedChanges'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import ObservationFormView from './ObservationFormView.vue'
 
@@ -119,5 +119,88 @@ describe('observation page printing', () => {
     expect(byText(el, 'button', 'Print')).toBeTruthy()
     expect(el.querySelectorAll('#obs-result-title')).toHaveLength(1)
     expect(el.querySelector('p.print\\:block')!.textContent).not.toContain('as last saved')
+  })
+})
+
+describe('observation form reference ranges and components', () => {
+  function field(root: ParentNode, label: string, nth = 0): HTMLInputElement | HTMLSelectElement {
+    const labels = [...root.querySelectorAll('label')].filter((l) => l.textContent?.replace('*', '').trim() === label)
+    return document.getElementById(labels[nth]!.htmlFor) as HTMLInputElement | HTMLSelectElement
+  }
+
+  function set(el: HTMLInputElement | HTMLSelectElement, value: string): void {
+    el.value = value
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input'))
+  }
+
+  function section(el: HTMLElement, title: string): HTMLElement {
+    return byText<HTMLElement>(el, 'h2', title)!.closest('section')!
+  }
+
+  it('lets editors change a reference range and saves it', async () => {
+    const update = vi.spyOn(api.observations, 'update').mockImplementation(async (_id, o) => ({ ...observation, ...o }) as Observation)
+    const el = await open(['admin'])
+    expect(el.textContent).not.toContain('cannot be edited here')
+    const ranges = section(el, 'Reference range')
+    expect((field(ranges, 'Low limit') as HTMLInputElement).value).toBe('3.9')
+    expect((field(ranges, 'Unit') as HTMLInputElement).value).toBe('mmol/L')
+    expect(hasUnsavedChanges()).toBe(false)
+
+    set(field(ranges, 'High limit'), '6')
+    await flush()
+    expect(hasUnsavedChanges()).toBe(true)
+
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).toHaveBeenCalledOnce()
+    expect(update.mock.calls[0]![1].referenceRange).toEqual([
+      { low: { value: 3.9, unit: 'mmol/L' }, high: { value: 6, unit: 'mmol/L' } },
+    ])
+    expect(hasUnsavedChanges()).toBe(false)
+  })
+
+  it('stops a zero limit, which the API would drop, before saving', async () => {
+    const update = vi.spyOn(api.observations, 'update')
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    set(field(ranges, 'Low limit'), '0')
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).not.toHaveBeenCalled()
+    const low = field(ranges, 'Low limit')
+    expect(low.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(low)
+    expect(ranges.textContent).toContain('Low limit cannot be 0 yet, as the API drops it.')
+  })
+
+  it('adds and removes rows, moving focus to where the user is working', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    // The new range starts in the result's unit, with focus on its first field.
+    expect(document.activeElement).toBe(field(ranges, 'Low limit', 1))
+    expect((field(ranges, 'Unit', 1) as HTMLInputElement).value).toBe('mmol/L')
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.querySelectorAll('fieldset')).toHaveLength(1)
+    expect(document.activeElement).toBe(field(ranges, 'Low limit'))
+    expect(ranges.querySelector('[role="status"]')!.textContent).toBe('Reference range 1 removed.')
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.textContent).toContain('No reference range.')
+    expect(document.activeElement).toBe(byText(ranges, 'button', 'Add range'))
+
+    const components = section(el, 'Components')
+    expect(components.textContent).toContain('No components.')
+    byText<HTMLButtonElement>(components, 'button', 'Add component')!.click()
+    await flush()
+    const name = field(components, 'Name')
+    expect(document.activeElement).toBe(name)
+    set(name, 'Systolic blood pressure')
+    await flush()
+    expect(components.querySelector('[aria-label="Remove component 1, Systolic blood pressure"]')).toBeTruthy()
   })
 })

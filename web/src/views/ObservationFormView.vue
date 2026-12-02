@@ -6,11 +6,12 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
+import { conceptText, formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
   INTERPRETATIONS,
+  KEEP_INTERPRETATION,
   emptyObservationForm,
   formToObservationInput,
   observationToForm,
@@ -27,13 +28,13 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import FormSection from '@/components/FormSection.vue'
-import ObservationComponents from '@/components/ObservationComponents.vue'
+import ObservationComponentsEditor from '@/components/ObservationComponentsEditor.vue'
 import ObservationStatus from '@/components/ObservationStatus.vue'
 import ObservationSummary from '@/components/ObservationSummary.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
-import ReferenceRanges from '@/components/ReferenceRanges.vue'
+import ReferenceRangesEditor from '@/components/ReferenceRangesEditor.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
@@ -182,16 +183,6 @@ const printPatientName = computed(() => {
   const p = id ? patients.value.find((x) => x.id === id) : undefined
   return p ? patientName(p) : patientNames.nameOf(id)
 })
-
-// Elements the editor does not change but keeps on save, shown for reference.
-const keptRanges = computed(() => original.value?.referenceRange ?? [])
-const keptComponents = computed(() => original.value?.component ?? [])
-const keptTitle = computed(() =>
-  [keptRanges.value.length ? 'Reference range' : '', keptComponents.value.length ? 'components' : '']
-    .filter(Boolean)
-    .join(' and ')
-    .replace(/^c/, 'C'),
-)
 
 const backTo = computed(() =>
   !isEdit.value && form.value.patientId && qs(route.query, 'patient') ? `/patients/${form.value.patientId}` : '/observations',
@@ -343,6 +334,9 @@ const backTo = computed(() =>
               <select v-bind="attrs" v-model="form.interpretation" class="input">
                 <option value="">None</option>
                 <option v-for="i in INTERPRETATIONS" :key="i.code" :value="i.code">{{ i.display }} ({{ i.code }})</option>
+                <option v-if="form.interpretation === KEEP_INTERPRETATION" :value="KEEP_INTERPRETATION">
+                  Keep {{ conceptText(original?.interpretation?.[0]) || 'existing' }}
+                </option>
               </select>
             </FormField>
             <FormField v-slot="{ attrs }" label="Note" :error="err('note')" class="sm:col-span-6">
@@ -350,27 +344,10 @@ const backTo = computed(() =>
             </FormField>
           </div>
         </FormSection>
-      </fieldset>
 
-      <FormSection
-        v-if="keptTitle"
-        :title="keptTitle"
-        description="Recorded with this observation. They cannot be edited here and are kept as they are when you save."
-      >
-        <dl class="space-y-5 text-sm">
-          <div v-if="keptRanges.length">
-            <dt :class="keptComponents.length ? 'term' : 'sr-only'">Reference range</dt>
-            <dd class="mt-1"><ReferenceRanges :ranges="keptRanges" /></dd>
-          </div>
-          <div v-if="keptComponents.length">
-            <dt :class="keptRanges.length ? 'term' : 'sr-only'">Components</dt>
-            <!-- overflow-clip, not hidden, so the sticky table header still sticks to the page. -->
-            <dd :class="['overflow-clip rounded-lg border border-slate-200 dark:border-slate-800', keptRanges.length ? 'mt-2' : '']">
-              <ObservationComponents :components="keptComponents" />
-            </dd>
-          </div>
-        </dl>
-      </FormSection>
+        <ReferenceRangesEditor v-model="form.referenceRange" :errors="errors" :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''" />
+        <ObservationComponentsEditor v-model="form.component" :errors="errors" />
+      </fieldset>
 
       <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>

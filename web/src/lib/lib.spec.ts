@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { Observation, Patient } from '@/api/types'
+import type { Observation, ObservationComponent, Patient } from '@/api/types'
 import { normalizeBaseUrl, readRuntimeConfig } from '@/config'
 import { safeRedirect } from '@/router'
 import { can } from './permissions'
 import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm, validatePatientForm } from './patientForm'
-import { emptyObservationForm, formToObservationInput, observationToForm, validateObservationForm } from './observationForm'
+import {
+  KEEP_INTERPRETATION,
+  emptyComponentRow,
+  emptyObservationForm,
+  emptyRangeRow,
+  formToObservationInput,
+  observationToForm,
+  validateObservationForm,
+} from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
 import {
@@ -205,6 +213,105 @@ describe('observation form', () => {
     const input = formToObservationInput(f, observation)
     expect(input.valueString).toBe('Positive')
     expect(input).not.toHaveProperty('valueQuantity')
+  })
+
+  it('edits reference ranges, keeping who a range applies to and its unit coding', () => {
+    const female = {
+      low: { value: 12, unit: 'g/dL', system: 'http://unitsofmeasure.org', code: 'g/dL' },
+      high: { value: 15.5, unit: 'g/dL', system: 'http://unitsofmeasure.org', code: 'g/dL' },
+      appliesTo: [{ text: 'Female' }],
+      age: { low: { value: 18, unit: 'a' } },
+    }
+    const comparator = { low: { value: 1, comparator: '>' }, high: { value: 9, unit: 'g/dL' } }
+    const stored = { ...observation, referenceRange: [female, comparator] }
+    const f = observationToForm(stored)
+    expect(f.referenceRange.map(({ low, high, unit, text, locked }) => ({ low, high, unit, text, locked }))).toEqual([
+      { low: '12', high: '15.5', unit: 'g/dL', text: '', locked: undefined },
+      { low: '1', high: '9', unit: 'g/dL', text: '', locked: true },
+    ])
+    f.referenceRange[0]!.high = '16'
+    f.referenceRange.push({ ...emptyRangeRow('mmol/L'), low: '-2', text: 'Adult' })
+    const input = formToObservationInput(f, stored)
+    expect(input.referenceRange).toEqual([
+      { ...female, high: { ...female.high, value: 16 } },
+      comparator,
+      { low: { value: -2, unit: 'mmol/L', system: 'http://unitsofmeasure.org', code: 'mmol/L' }, text: 'Adult' },
+    ])
+
+    f.referenceRange = []
+    expect(formToObservationInput(f, stored)).not.toHaveProperty('referenceRange')
+  })
+
+  it('checks reference range limits, including the zero the API drops', () => {
+    const f = observationToForm(observation)
+    f.referenceRange = [
+      emptyRangeRow(),
+      { ...emptyRangeRow(), low: '0', high: '5' },
+      { ...emptyRangeRow(), low: '9', high: '3' },
+      { ...emptyRangeRow(), low: 'abc' },
+      { ...emptyRangeRow(), text: 'Negative' },
+    ]
+    const e = validateObservationForm(f)
+    expect(e['referenceRange[0].low']).toBe('or high limit is required, or add a description')
+    expect(e['referenceRange[1].low']).toBe('cannot be 0 yet, as the API drops it. Leave it blank.')
+    expect(e['referenceRange[2].high']).toBe('must not be lower than the low limit')
+    expect(e['referenceRange[3].low']).toBe('must be a number')
+    expect(Object.keys(e).some((k) => k.startsWith('referenceRange[4]'))).toBe(false)
+    f.referenceRange = Array.from({ length: 11 }, () => ({ ...emptyRangeRow(), text: 'x' }))
+    expect(validateObservationForm(f).referenceRange).toBe('must have at most 10 items')
+  })
+
+  it('edits components and keeps what each one does not show', () => {
+    const systolic: ObservationComponent = {
+      code: { coding: [{ system: 'http://loinc.org', code: '8480-6', display: 'Systolic' }] },
+      valueQuantity: { value: 148, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' },
+      interpretation: [{ coding: [{ code: 'POS' }], text: 'Positive' }],
+      referenceRange: [{ high: { value: 130, unit: 'mm[Hg]' } }],
+    }
+    const diastolic: ObservationComponent = {
+      code: { text: 'Diastolic' },
+      dataAbsentReason: { text: 'Not measured' },
+    }
+    const stored = { ...observation, component: [systolic, diastolic] }
+    const f = observationToForm(stored)
+    // An interpretation the form does not list is kept rather than lost.
+    expect(f.component[0]).toMatchObject({ name: 'Systolic', code: '8480-6', quantityValue: '148', interpretation: KEEP_INTERPRETATION })
+    expect(f.component[1]).toMatchObject({ name: 'Diastolic', valueType: 'none' })
+    expect(formToObservationInput(f, stored).component).toEqual([systolic, diastolic])
+
+    f.component[0]!.quantityValue = '150'
+    f.component[1]!.name = 'Diastolic blood pressure'
+    f.component[1]!.valueType = 'quantity'
+    f.component[1]!.quantityValue = '91'
+    f.component[1]!.quantityUnit = 'mm[Hg]'
+    f.component[1]!.interpretation = 'H'
+    f.component.push({ ...emptyComponentRow(), name: 'Position', valueType: 'string', valueString: 'Sitting' })
+    const [s, d, p] = formToObservationInput(f, stored).component!
+    expect(s).toEqual({ ...systolic, valueQuantity: { value: 150, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' } })
+    expect(d).toEqual({
+      code: { text: 'Diastolic blood pressure' },
+      valueQuantity: { value: 91, unit: 'mm[Hg]', system: 'http://unitsofmeasure.org', code: 'mm[Hg]' },
+      interpretation: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation', code: 'H', display: 'High' }] }],
+    })
+    expect(p).toEqual({ code: { coding: [{ system: 'http://loinc.org', display: 'Position' }] }, valueString: 'Sitting' })
+  })
+
+  it('checks each changed component', () => {
+    const f = observationToForm(observation)
+    f.component = [emptyComponentRow(), { ...emptyComponentRow(), name: 'Pulse', valueType: 'integer', valueInteger: '7.5' }]
+    const e = validateObservationForm(f)
+    expect(e['component[0].code']).toBe('or name is required')
+    expect(e['component[0].valueQuantity']).toBe('must be a number')
+    expect(e['component[1].valueInteger']).toBe('must be a whole number')
+  })
+
+  it('keeps an observation interpretation the form does not list', () => {
+    const stored = { ...observation, interpretation: [{ coding: [{ code: 'POS', display: 'Positive' }] }] }
+    const f = observationToForm(stored)
+    expect(f.interpretation).toBe(KEEP_INTERPRETATION)
+    expect(formToObservationInput(f, stored).interpretation).toEqual(stored.interpretation)
+    f.interpretation = ''
+    expect(formToObservationInput(f, stored)).not.toHaveProperty('interpretation')
   })
 
   it('applies the handler rules for code and subject', () => {
