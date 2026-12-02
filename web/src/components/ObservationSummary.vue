@@ -79,8 +79,8 @@ const otherElements = computed(() =>
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-3">
-    <div class="space-y-6 lg:col-span-2">
+  <div class="grid gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-4">
+    <div class="space-y-6 lg:col-span-2 print:col-span-2 print:space-y-4">
       <section class="card" aria-labelledby="obs-result-title">
         <div class="card-header"><h2 id="obs-result-title" class="card-title">Result</h2></div>
         <div class="card-body space-y-5">
@@ -178,7 +178,7 @@ const otherElements = computed(() =>
       </section>
     </div>
 
-    <div class="space-y-6 self-start">
+    <div class="space-y-6 self-start print:space-y-4">
       <section class="card" aria-labelledby="obs-patient-title">
         <div class="card-header"><h2 id="obs-patient-title" class="card-title">Patient</h2></div>
         <div class="card-body text-sm">

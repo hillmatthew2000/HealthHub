@@ -6,7 +6,7 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, observationPatientId, observationTitle, observationValue, titleCase } from '@/lib/format'
+import { formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
@@ -18,6 +18,7 @@ import {
   type ObservationForm,
 } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
+import { usePrint } from '@/lib/print'
 import { qs } from '@/lib/query'
 import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
@@ -61,10 +62,12 @@ const deleting = ref(false)
 const deleteError = ref<unknown>(null)
 
 const patientNames = usePatientNames()
+const { printing, printedAt, print } = usePrint()
 
 // The form as loaded or last saved, to tell whether anything has changed.
 const baseline = ref('')
-const { allowLeave } = useUnsavedChanges(() => loaded.value && !readOnly.value && snapshot(form.value) !== baseline.value)
+const dirty = computed(() => loaded.value && !readOnly.value && snapshot(form.value) !== baseline.value)
+const { allowLeave } = useUnsavedChanges(() => dirty.value)
 
 async function loadPatients(): Promise<void> {
   if (!auth.can('patients', 'read')) {
@@ -170,7 +173,14 @@ async function remove(): Promise<void> {
 const title = computed(() => {
   if (!isEdit.value) return 'New observation'
   if (!original.value) return 'Observation'
-  return readOnly.value ? observationTitle(original.value) : `Edit ${observationTitle(original.value)}`
+  return readOnly.value || printing.value ? observationTitle(original.value) : `Edit ${observationTitle(original.value)}`
+})
+
+// Editors print the saved observation as the read-only summary, not the form.
+const printPatientName = computed(() => {
+  const id = original.value ? observationPatientId(original.value) : undefined
+  const p = id ? patients.value.find((x) => x.id === id) : undefined
+  return p ? patientName(p) : patientNames.nameOf(id)
 })
 
 // Elements the editor does not change but keeps on save, shown for reference.
@@ -193,6 +203,10 @@ const backTo = computed(() =>
     <RouterLink :to="backTo" class="back-link">
       <AppIcon name="arrow-left" class="size-4" /> {{ backTo === '/observations' ? 'Observations' : 'Back to patient' }}
     </RouterLink>
+    <p v-if="original" class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block">
+      HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.
+      <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
+    </p>
     <PageHeader :title="title" :description="readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
       <template v-if="original" #eyebrow>
         <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
@@ -201,6 +215,9 @@ const backTo = computed(() =>
         <RouterLink v-if="original && form.patientId && auth.can('patients', 'read')" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
         </RouterLink>
+        <button v-if="original" type="button" class="btn btn-secondary max-sm:hidden" @click="print">
+          <AppIcon name="printer" class="size-4" /> Print
+        </button>
         <button v-if="original && auth.can('observations', 'delete')" type="button" class="btn btn-danger-soft" @click="confirmDelete = true">
           <AppIcon name="trash" class="size-4" /> Delete
         </button>
@@ -216,7 +233,7 @@ const backTo = computed(() =>
       :can-open-patient="auth.can('patients', 'read')"
     />
 
-    <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
@@ -376,7 +393,11 @@ const backTo = computed(() =>
       </div>
     </form>
 
-    <div v-else class="space-y-6" aria-busy="true" aria-label="Loading observation">
+    <div v-if="loaded && !loadError && !readOnly && original" class="hidden print:block">
+      <ObservationSummary :observation="original" :patient-name="printPatientName" />
+    </div>
+
+    <div v-if="!loaded && !loadError" class="space-y-6" aria-busy="true" aria-label="Loading observation">
       <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
         <div class="skeleton h-5 w-40" />
         <div class="grid gap-4 sm:grid-cols-3">

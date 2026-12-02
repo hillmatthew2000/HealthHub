@@ -274,5 +274,8 @@ describe('RelativeTime', () => {
     expect(time.textContent).toContain('2 hours ago')
     expect(time.title).toBeTruthy()
     expect(time.querySelector('.sr-only')?.textContent).toContain(time.title)
+    // Paper gets the exact time instead, since "2 hours ago" goes stale.
+    expect(byText(time, 'span', '2 hours ago')!.classList).toContain('print:hidden')
+    expect(byText(time, '[class~="print:inline"]', time.title)).toBeTruthy()
   })
 })

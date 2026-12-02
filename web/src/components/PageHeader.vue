@@ -13,7 +13,7 @@ defineProps<{ title: string; description?: string }>()
       >
         {{ title }}
       </h1>
-      <p v-if="description" class="text-muted mt-1 max-w-3xl text-sm">{{ description }}</p>
+      <p v-if="description" class="text-muted mt-1 max-w-3xl text-sm print:hidden">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
       <slot name="actions" />

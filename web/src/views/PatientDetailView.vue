@@ -6,6 +6,7 @@ import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { age, formatDate, formatDateTime, formatName, patientName, titleCase } from '@/lib/format'
+import { usePrint } from '@/lib/print'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
@@ -37,12 +38,7 @@ const deleting = ref(false)
 const deleteError = ref<unknown>(null)
 
 const canObservations = computed(() => auth.can('observations', 'read'))
-const printedAt = ref('')
-
-function print(): void {
-  printedAt.value = formatDateTime(new Date().toISOString())
-  window.print()
-}
+const { printedAt, print } = usePrint()
 
 async function load(): Promise<void> {
   error.value = null
