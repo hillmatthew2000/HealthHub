@@ -50,6 +50,18 @@ export function formatDateTime(value: string | undefined): string {
   return Number.isNaN(d.getTime()) ? value : dateTimeFmt.format(d)
 }
 
+/**
+ * A date and time as two pieces, such as "Dec 2, 2026," and "3:21 PM", so a
+ * narrow table cell can wrap between them rather than mid-date. Returns
+ * undefined for a missing or unreadable value.
+ */
+export function dateTimeParts(value: string | undefined): { date: string; time: string } | undefined {
+  if (!value) return undefined
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return undefined
+  return { date: `${dateFmt.format(d)},`, time: timeFmt.format(d) }
+}
+
 /** The time of day alone, such as "3:21 PM". */
 export function formatTime(value: string | number | Date | undefined): string {
   if (value === undefined) return ''

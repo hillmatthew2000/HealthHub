@@ -358,6 +358,40 @@ describe('ObservationTable', () => {
     expect([...table.querySelectorAll('th')].every((c) => c.getAttribute('role') === 'columnheader')).toBe(true)
     expect([...table.querySelectorAll('td')].every((c) => c.getAttribute('role') === 'cell')).toBe(true)
   })
+
+  it('folds the category under the name below xl so the table fits laptop widths', async () => {
+    mounted = await mount(ObservationTable, { observations: [observation], showPatient: true })
+    const table = mounted.el.querySelector('table')!
+    // The Category column shows only on extra wide screens...
+    const header = byText(table, 'th', 'Category')!
+    expect(header.className).toContain('hidden')
+    expect(header.className).toContain('xl:table-cell')
+    expect(table.querySelector('td[data-label="Category"]')!.className).toContain('xl:table-cell')
+    // ...and narrower ones read it beside the code instead.
+    const subline = table.querySelector('[data-subline]')!
+    expect(subline.textContent!.replace(/\s+/g, ' ').trim()).toBe('8480-6 · Vital Signs')
+    expect(subline.querySelector('[data-category]')!.className).toContain('xl:hidden')
+  })
+
+  it('lets the time and the Abnormal badge wrap rather than widen the table', async () => {
+    mounted = await mount(ObservationTable, { observations: [observation] })
+    const effective = mounted.el.querySelector('td[data-label="Effective"]')!
+    expect(effective.className).not.toContain('whitespace-nowrap')
+    const time = effective.querySelector('time')!
+    expect(time.getAttribute('datetime')).toBe(observation.effectiveDateTime)
+    const parts = [...time.querySelectorAll('span')]
+    expect(parts).toHaveLength(2)
+    expect(parts.every((p) => p.classList.contains('whitespace-nowrap'))).toBe(true)
+    const value = mounted.el.querySelector('td[data-label="Value"]')!
+    expect(value.className).not.toContain('whitespace-nowrap')
+    expect(value.querySelector('.flex-wrap')!.textContent).toContain('Abnormal')
+  })
+
+  it('names the category alone when there is no code', async () => {
+    const uncoded = { ...observation, code: { text: 'Pain score' } }
+    mounted = await mount(ObservationTable, { observations: [uncoded] })
+    expect(mounted.el.querySelector('[data-subline]')!.textContent!.trim()).toBe('Vital Signs')
+  })
 })
 
 describe('RelativeTime', () => {

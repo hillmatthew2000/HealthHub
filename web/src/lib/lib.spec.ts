@@ -17,6 +17,8 @@ import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from 
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
 import { describeGivenFamily, givenFamilySearch, matchesGivenNames } from './patientSearch'
 import {
+  dateTimeParts,
+  formatDateTime,
   formatRange,
   formatRelative,
   formatValue,
@@ -371,6 +373,20 @@ describe('change email form', () => {
       currentPassword: 'correct horse battery',
       newEmail: 'Nora.New@Example.org',
     })
+  })
+})
+
+describe('dateTimeParts', () => {
+  it('splits a date and time so a narrow cell wraps between them', () => {
+    const value = '2026-11-30T10:00:00Z'
+    const parts = dateTimeParts(value)!
+    expect(parts.date.endsWith(',')).toBe(true)
+    expect(`${parts.date} ${parts.time}`).toBe(formatDateTime(value))
+  })
+
+  it('returns nothing for missing and unreadable values', () => {
+    expect(dateTimeParts(undefined)).toBeUndefined()
+    expect(dateTimeParts('not a date')).toBeUndefined()
   })
 })
 
