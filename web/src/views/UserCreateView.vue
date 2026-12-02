@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
 import type { Role } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, charLength, fieldError, hasErrors, isEmail, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -20,6 +21,9 @@ const form = reactive({ email: '', firstName: '', lastName: '', password: '', co
 const errors = ref<Errors>({})
 const submitError = ref<unknown>(null)
 const saving = ref(false)
+const { allowLeave } = useUnsavedChanges(
+  () => form.roles.length > 0 || [form.email, form.firstName, form.lastName, form.password, form.confirm].some((v) => v.trim() !== ''),
+)
 
 function validate(): Errors {
   const e: Errors = {}
@@ -57,6 +61,7 @@ async function submit(): Promise<void> {
     })
     form.password = form.confirm = ''
     toast.success('User created. Share the initial password with them securely.')
+    allowLeave()
     await router.push('/users')
   } catch (e) {
     submitError.value = e

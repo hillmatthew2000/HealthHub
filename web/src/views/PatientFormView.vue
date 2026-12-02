@@ -15,6 +15,7 @@ import {
   validatePatientForm,
   type PatientForm,
 } from '@/lib/patientForm'
+import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -36,12 +37,16 @@ const submitError = ref<unknown>(null)
 const saving = ref(false)
 const loaded = ref(!props.id)
 const today = new Date().toISOString().slice(0, 10)
+// The form as loaded, to tell whether anything has changed since.
+const baseline = ref(snapshot(form.value))
+const { allowLeave } = useUnsavedChanges(() => loaded.value && snapshot(form.value) !== baseline.value)
 
 watch(
   () => props.id,
   async (id) => {
     if (!id) {
       form.value = emptyPatientForm()
+      baseline.value = snapshot(form.value)
       loaded.value = true
       return
     }
@@ -49,6 +54,7 @@ watch(
     try {
       original.value = await api.patients.get(id)
       form.value = patientToForm(original.value)
+      baseline.value = snapshot(form.value)
       loaded.value = true
     } catch (err) {
       loadError.value = err
@@ -76,6 +82,7 @@ async function submit(): Promise<void> {
     const input = formToPatientInput(form.value)
     const saved = props.id ? await api.patients.update(props.id, input) : await api.patients.create(input)
     toast.success(props.id ? 'Patient updated.' : 'Patient created.')
+    allowLeave()
     await router.push(`/patients/${saved.id}`)
   } catch (e) {
     submitError.value = e

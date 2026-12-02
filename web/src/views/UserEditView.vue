@@ -5,6 +5,7 @@ import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { formatDateTime, userName } from '@/lib/format'
+import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import CopyButton from '@/components/CopyButton.vue'
@@ -34,6 +35,7 @@ const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user
 const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
+useUnsavedChanges(() => dirty.value)
 
 function reset(u: UserInfo): void {
   user.value = u

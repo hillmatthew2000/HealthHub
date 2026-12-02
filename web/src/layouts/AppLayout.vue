@@ -8,6 +8,8 @@ import { initials, userName } from '@/lib/format'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
 import HealthBadge from '@/components/HealthBadge.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import UnsavedChangesDialog from '@/components/UnsavedChangesDialog.vue'
+import { confirmDiscard } from '@/lib/unsavedChanges'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -90,6 +92,11 @@ watch(mobileOpen, async (open) => {
     document.removeEventListener('keydown', onKeydown)
   }
 })
+
+// Signing out drops any unsaved form, so ask first.
+async function signOut(): Promise<void> {
+  if (await confirmDiscard()) auth.logout('manual')
+}
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -201,7 +208,7 @@ onBeforeUnmount(() => {
         <div class="ml-auto flex items-center gap-1 sm:gap-2">
           <HealthBadge compact />
           <ThemeToggle />
-          <button type="button" class="btn btn-ghost max-sm:min-w-10 max-sm:px-0" @click="auth.logout('manual')">
+          <button type="button" class="btn btn-ghost max-sm:min-w-10 max-sm:px-0" @click="signOut">
             <AppIcon name="logout" />
             <span class="sr-only sm:not-sr-only">Sign out</span>
           </button>
@@ -212,5 +219,7 @@ onBeforeUnmount(() => {
         <RouterView />
       </main>
     </div>
+
+    <UnsavedChangesDialog />
   </div>
 </template>

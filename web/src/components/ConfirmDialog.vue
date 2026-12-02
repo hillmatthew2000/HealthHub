@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ProblemAlert from './ProblemAlert.vue'
 import Spinner from './Spinner.vue'
@@ -11,15 +11,18 @@ const props = withDefaults(
     open: boolean
     title: string
     confirmLabel?: string
+    cancelLabel?: string
     danger?: boolean
     busy?: boolean
     error?: unknown
   }>(),
-  { confirmLabel: 'Confirm', danger: false, busy: false, error: undefined },
+  { confirmLabel: 'Confirm', cancelLabel: 'Cancel', danger: false, busy: false, error: undefined },
 )
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
+// Unique per dialog, so a page can hold more than one.
+const titleId = `confirm-title-${useId()}`
 
 watch(
   () => props.open,
@@ -41,7 +44,7 @@ function onCancel(e: Event): void {
 <template>
   <dialog
     ref="dialog"
-    aria-labelledby="confirm-title"
+    :aria-labelledby="titleId"
     class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
     @cancel="onCancel"
   >
@@ -54,13 +57,13 @@ function onCancel(e: Event): void {
         <AppIcon name="alert" class="size-5" />
       </span>
       <div class="min-w-0 flex-1 space-y-3">
-        <h2 id="confirm-title" class="text-lg font-semibold">{{ title }}</h2>
+        <h2 :id="titleId" class="text-lg font-semibold">{{ title }}</h2>
         <div class="text-sm text-slate-600 dark:text-slate-300"><slot /></div>
         <ProblemAlert :error="error" />
       </div>
     </div>
     <div class="form-actions border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('cancel')">Cancel</button>
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('cancel')">{{ cancelLabel }}</button>
       <button type="button" :class="['btn', danger ? 'btn-danger' : 'btn-primary']" :disabled="busy" @click="emit('confirm')">
         <Spinner v-if="busy" />
         {{ busy ? 'Working...' : confirmLabel }}
