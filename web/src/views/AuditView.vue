@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
-import { formatDateTime, shortId, titleCase, userName } from '@/lib/format'
+import { shortId, titleCase, userName } from '@/lib/format'
 import { compactQuery, qint, qs } from '@/lib/query'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -12,6 +12,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge, { type Tone } from '@/components/StatusBadge.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
@@ -215,23 +216,23 @@ onMounted(() => void loadUsers())
       <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
       <template v-else>
         <div class="table-scroll">
-          <table :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
+          <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
-            <thead>
-              <tr>
-                <th scope="col">When</th>
-                <th scope="col">Actor</th>
-                <th scope="col">Action</th>
-                <th scope="col">Records</th>
-                <th scope="col" class="hidden lg:table-cell">Client</th>
-                <th scope="col" class="hidden xl:table-cell">Request</th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">When</th>
+                <th role="columnheader" scope="col">Actor</th>
+                <th role="columnheader" scope="col">Action</th>
+                <th role="columnheader" scope="col">Records</th>
+                <th role="columnheader" scope="col" class="hidden lg:table-cell">Client</th>
+                <th role="columnheader" scope="col" class="hidden xl:table-cell">Request</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :rows="8" :cols="['', '', '', '', 'hidden lg:table-cell', 'hidden xl:table-cell']" />
-              <tr v-for="e in page?.data ?? []" :key="e.id" class="row-hover">
-                <td class="cell-primary whitespace-nowrap tabular-nums">{{ formatDateTime(e.occurredAt) }}</td>
-                <td data-label="Actor">
+              <tr v-for="e in page?.data ?? []" :key="e.id" role="row" class="row-hover">
+                <td role="cell" class="cell-primary whitespace-nowrap tabular-nums"><RelativeTime :value="e.occurredAt" show-absolute /></td>
+                <td role="cell" data-label="Actor">
                   <button
                     v-if="e.actorId"
                     type="button"
@@ -243,13 +244,13 @@ onMounted(() => void loadUsers())
                   </button>
                   <span v-else class="text-muted">Anonymous</span>
                 </td>
-                <td class="whitespace-nowrap" data-label="Action">
+                <td role="cell" class="whitespace-nowrap" data-label="Action">
                   <span>
                     <StatusBadge :tone="actionTones[e.action] ?? 'neutral'">{{ titleCase(e.action) }}</StatusBadge>
                     <span class="text-muted ml-2">{{ e.resourceType }}</span>
                   </span>
                 </td>
-                <td data-label="Records">
+                <td role="cell" data-label="Records">
                   <span v-if="e.resourceIds.length === 0" class="text-muted">None</span>
                   <span v-else class="flex flex-wrap justify-end gap-1 md:justify-start">
                     <template v-for="id in e.resourceIds.slice(0, 3)" :key="id">
@@ -266,8 +267,8 @@ onMounted(() => void loadUsers())
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
                 </td>
-                <td class="hidden font-mono text-xs lg:table-cell">{{ e.clientIp }}</td>
-                <td class="hidden font-mono text-xs xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
+                <td role="cell" class="hidden font-mono text-xs lg:table-cell">{{ e.clientIp }}</td>
+                <td role="cell" class="hidden font-mono text-xs xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
               </tr>
             </tbody>
           </table>

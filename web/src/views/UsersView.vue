@@ -4,13 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Page, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { formatDateTime, initials, userName } from '@/lib/format'
+import { initials, userName } from '@/lib/format'
 import { compactQuery, qint } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import RoleBadges from '@/components/RoleBadges.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
@@ -59,21 +60,21 @@ watch(() => route.query, () => void load(), { immediate: true })
       <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
       <template v-else>
         <div class="table-scroll">
-          <table :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
+          <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Users</caption>
-            <thead>
-              <tr>
-                <th scope="col" class="w-[34%]">User</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="hidden md:table-cell">Last sign in</th>
-                <th scope="col" class="w-px"><span class="sr-only">Actions</span></th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col" class="w-[34%]">User</th>
+                <th role="columnheader" scope="col">Roles</th>
+                <th role="columnheader" scope="col">Status</th>
+                <th role="columnheader" scope="col" class="hidden md:table-cell">Last sign in</th>
+                <th role="columnheader" scope="col" class="w-px"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', 'hidden md:table-cell', '']" />
-              <tr v-for="u in page?.data ?? []" :key="u.id" class="row-hover">
-                <td class="cell-primary">
+              <tr v-for="u in page?.data ?? []" :key="u.id" role="row" class="row-hover">
+                <td role="cell" class="cell-primary">
                   <div class="flex items-center gap-3">
                     <span
                       class="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
@@ -90,15 +91,15 @@ watch(() => route.query, () => void load(), { immediate: true })
                     </div>
                   </div>
                 </td>
-                <td data-label="Roles"><RoleBadges :roles="u.roles" class="justify-end md:justify-start" /></td>
-                <td data-label="Status">
+                <td role="cell" data-label="Roles"><RoleBadges :roles="u.roles" class="justify-end md:justify-start" /></td>
+                <td role="cell" data-label="Status">
                   <StatusBadge :tone="u.active ? 'success' : 'neutral'" dot>{{ u.active ? 'Active' : 'Deactivated' }}</StatusBadge>
                 </td>
-                <td class="hidden whitespace-nowrap tabular-nums md:table-cell" data-label="Last sign in">
-                  <template v-if="u.lastLoginAt">{{ formatDateTime(u.lastLoginAt) }}</template>
+                <td role="cell" class="hidden whitespace-nowrap tabular-nums md:table-cell" data-label="Last sign in">
+                  <RelativeTime v-if="u.lastLoginAt" :value="u.lastLoginAt" />
                   <span v-else class="text-muted">Never</span>
                 </td>
-                <td class="cell-actions text-right">
+                <td role="cell" class="cell-actions text-right">
                   <RouterLink v-if="auth.can('users', 'update')" :to="`/users/${u.id}`" class="btn btn-secondary btn-sm" :aria-label="`Edit ${userName(u)}`">
                     <AppIcon name="pencil" class="size-4" /> Edit
                   </RouterLink>

@@ -148,7 +148,9 @@
   }
 
   /* Tables. The header sticks below the app bar on wide screens, scrolls
-     sideways on medium ones, and rows stack as labelled cards on phones. */
+     sideways on medium ones, and rows stack as labelled cards on phones.
+     Stacked tables carry explicit table, row and cell roles in the markup,
+     because browsers drop table semantics once the display changes. */
   .table-card {
     @apply overflow-clip rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
   }
@@ -175,7 +177,7 @@
     @apply opacity-60 transition-opacity;
   }
 
-  @media (width < 48rem) {
+  @media screen and (width < 48rem) {
     .table-stack thead {
       @apply sr-only;
     }
@@ -195,8 +197,11 @@
       display: flow-root;
       @apply px-0 py-1 text-right;
     }
+    /* The visible label repeats the column header, which screen readers
+       already announce, so it gets empty alternative text. */
     .table-stack td[data-label]::before {
       content: attr(data-label);
+      content: attr(data-label) / '';
       float: left;
       @apply mr-4 pt-0.5 text-left text-xs font-medium text-slate-500 dark:text-slate-400;
     }

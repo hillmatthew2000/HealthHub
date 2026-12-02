@@ -9,8 +9,8 @@ const widths = ['w-3/4', 'w-1/2', 'w-2/3', 'w-2/5', 'w-1/3']
 </script>
 
 <template>
-  <tr v-for="r in rows" :key="r" aria-hidden="true" data-skeleton>
-    <td v-for="(cls, c) in cells" :key="c" :class="['cell-skeleton', cls]">
+  <tr v-for="r in rows" :key="r" role="row" aria-hidden="true" data-skeleton>
+    <td v-for="(cls, c) in cells" :key="c" role="cell" :class="['cell-skeleton', cls]">
       <div :class="['skeleton h-4', widths[(r + c) % widths.length]]" />
     </td>
   </tr>
