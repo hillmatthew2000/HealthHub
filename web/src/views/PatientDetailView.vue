@@ -14,6 +14,7 @@ import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const props = defineProps<{ id: string }>()
@@ -36,6 +37,12 @@ const deleting = ref(false)
 const deleteError = ref<unknown>(null)
 
 const canObservations = computed(() => auth.can('observations', 'read'))
+const printedAt = ref('')
+
+function print(): void {
+  printedAt.value = formatDateTime(new Date().toISOString())
+  window.print()
+}
 
 async function load(): Promise<void> {
   error.value = null
@@ -104,6 +111,9 @@ function onTabKey(e: KeyboardEvent): void {
     </template>
 
     <template v-else-if="patient">
+      <p class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block">
+        HealthHub patient record<template v-if="printedAt">, printed {{ printedAt }}</template>. Confidential: contains personal health information.
+      </p>
       <PageHeader :title="patientName(patient)">
         <template #eyebrow>
           <div class="mb-1.5 flex flex-wrap items-center gap-2">
@@ -124,13 +134,16 @@ function onTabKey(e: KeyboardEvent): void {
           <RouterLink v-if="auth.can('patients', 'update')" :to="`/patients/${patient.id}/edit`" class="btn btn-secondary">
             <AppIcon name="pencil" class="size-4" /> Edit
           </RouterLink>
+          <button type="button" class="btn btn-secondary max-sm:hidden" @click="print">
+            <AppIcon name="printer" class="size-4" /> Print
+          </button>
           <button v-if="auth.can('patients', 'delete')" type="button" class="btn btn-danger-soft" @click="confirmDelete = true">
             <AppIcon name="trash" class="size-4" /> Delete
           </button>
         </template>
       </PageHeader>
 
-      <div role="tablist" aria-label="Patient record" class="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" @keydown="onTabKey">
+      <div role="tablist" aria-label="Patient record" class="mb-6 flex gap-1 border-b print:hidden border-slate-200 dark:border-slate-800" @keydown="onTabKey">
         <button
           id="tab-overview"
           type="button"
@@ -172,8 +185,8 @@ function onTabKey(e: KeyboardEvent): void {
         </button>
       </div>
 
-      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid gap-6 lg:grid-cols-3">
-        <section class="card lg:col-span-2" aria-labelledby="demo-title">
+      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
+        <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">
             <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
@@ -238,13 +251,21 @@ function onTabKey(e: KeyboardEvent): void {
             </div>
             <div>
               <dt class="term">Last updated</dt>
-              <dd class="mt-1">{{ formatDateTime(patient.updatedAt) }}</dd>
+              <dd class="mt-1"><RelativeTime :value="patient.updatedAt" show-absolute /></dd>
             </div>
           </dl>
         </section>
       </div>
 
-      <div v-if="canObservations" v-show="tab === 'observations'" id="panel-observations" role="tabpanel" aria-labelledby="tab-observations">
+      <div
+        v-if="canObservations"
+        v-show="tab === 'observations'"
+        id="panel-observations"
+        role="tabpanel"
+        aria-labelledby="tab-observations"
+        class="print:mt-6"
+      >
+        <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
         <div class="table-card">
           <div v-if="obsError" class="p-5"><ProblemAlert :error="obsError" :retry="loadObservations" /></div>
           <template v-else>

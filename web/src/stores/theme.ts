@@ -42,6 +42,11 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   media?.addEventListener?.('change', apply)
+  // Paper is white: print in light colours whatever the theme, then restore it.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
+    window.addEventListener('afterprint', apply)
+  }
 
   return { preference, set, cycle, apply, isDark }
 })

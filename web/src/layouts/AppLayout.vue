@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
   <div class="min-h-screen">
     <a
       href="#main"
-      class="sr-only z-50 rounded-md bg-brand-600 px-3 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      class="sr-only z-50 rounded-md bg-brand-600 print:hidden px-3 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
     >
       Skip to content
     </a>
@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
     <aside
       id="sidebar"
       :class="[
-        'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white transition-[translate,visibility] duration-200 lg:visible lg:w-64 lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900',
+        'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col print:hidden border-r border-slate-200 bg-white transition-[translate,visibility] duration-200 lg:visible lg:w-64 lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900',
         mobileOpen ? 'visible translate-x-0 shadow-xl' : 'invisible -translate-x-full',
       ]"
       :aria-label="mobileOpen ? 'Menu' : undefined"
@@ -184,9 +184,9 @@ onBeforeUnmount(() => {
       </div>
     </aside>
 
-    <div class="lg:pl-64">
+    <div class="lg:pl-64 print:pl-0">
       <header
-        class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/80 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/80"
+        class="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b border-slate-200 bg-white/80 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/80"
       >
         <button
           ref="menuButton"
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <main id="main" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
+      <main id="main" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8 print:max-w-none print:p-0">
         <RouterView />
       </main>
     </div>

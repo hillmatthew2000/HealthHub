@@ -19,7 +19,7 @@ function onLimit(e: Event): void {
 <template>
   <nav
     aria-label="Pagination"
-    class="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:text-slate-400"
+    class="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:text-slate-400 print:hidden"
   >
     <p aria-live="polite" class="tabular-nums">
       <template v-if="total > 0">

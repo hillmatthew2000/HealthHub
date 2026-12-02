@@ -14,7 +14,7 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
 <template>
   <div
     aria-live="polite"
-    class="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6 print:hidden"
   >
     <TransitionGroup
       enter-from-class="translate-y-2 opacity-0"

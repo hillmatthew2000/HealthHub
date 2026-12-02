@@ -219,3 +219,41 @@
     }
   }
 }
+
+/* Printing. The app chrome, actions and navigation are hidden with print:
+   utilities in the markup; this keeps what is left plain and readable on
+   paper. The theme store switches to light colours while printing. */
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000;
+    font-size: 11pt;
+  }
+  .card,
+  .table-card {
+    box-shadow: none;
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
+  .back-link,
+  .btn {
+    display: none !important;
+  }
+  .link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .skeleton {
+    animation: none;
+  }
+  .table-base th {
+    position: static;
+  }
+  .table-base tr {
+    break-inside: avoid;
+  }
+}
