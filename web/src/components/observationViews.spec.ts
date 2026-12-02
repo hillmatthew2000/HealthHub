@@ -121,6 +121,66 @@ describe('PatientPicker', () => {
     expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID3)
   })
 
+  it('searches every patient by a family name of several words', async () => {
+    const found = patient(ID3, 'Anna', 'van der Berg')
+    const list = vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [found], page: 1, limit: 50, total: 1, totalPages: 1 })
+    const { props, input, options } = await setup()
+    await type(input, '  van  der Berg ')
+    expect(list).not.toHaveBeenCalled()
+    expect(options().map((o) => o.textContent)).toEqual([
+      expect.stringContaining('Search all patients with the family name "van der Berg"'),
+      expect.stringContaining('Search all patients with the family name "Berg"'),
+    ])
+    expect(options()[0]!.textContent).toContain('The whole text as one family name.')
+    expect(options()[1]!.textContent).toContain('The last word as the family name')
+
+    key(input, 'Enter')
+    await flush()
+    // Only the existing family filter, with the spaces tidied.
+    expect(list).toHaveBeenCalledWith({ family: 'van der Berg', limit: 50 })
+    // The result comes first; the last-word search stays on offer after it.
+    expect(options().map((o) => o.textContent)).toEqual([
+      expect.stringContaining('Anna van der Berg'),
+      expect.stringContaining('Search all patients with the family name "Berg"'),
+    ])
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0]!.id)
+
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID3)
+    expect(mounted!.el.textContent).toContain('Includes results for the family name "van der Berg".')
+  })
+
+  it('offers the last word as the family name for a given and a family name', async () => {
+    const found = patient(ID3, 'Ola', 'Nordmann')
+    const list = vi
+      .spyOn(api.patients, 'list')
+      .mockResolvedValueOnce({ data: [], page: 1, limit: 50, total: 0, totalPages: 0 })
+      .mockResolvedValueOnce({ data: [found], page: 1, limit: 50, total: 1, totalPages: 1 })
+    const { input, options, listbox } = await setup()
+    await type(input, 'Ola Nordmann')
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenLastCalledWith({ family: 'Ola Nordmann', limit: 50 })
+    // Nothing for the whole text, so the remaining search is highlighted.
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('the family name "Nordmann"')])
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0]!.id)
+
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenLastCalledWith({ family: 'Nordmann', limit: 50 })
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Ola Nordmann')])
+
+    list.mockResolvedValue({ data: [], page: 1, limit: 50, total: 0, totalPages: 0 })
+    await type(input, 'Zed Nobody')
+    key(input, 'Enter')
+    await flush()
+    key(input, 'Enter')
+    await flush()
+    expect(options()).toHaveLength(0)
+    expect(listbox.textContent).toContain('No patients with the family name "Zed Nobody" or the family name "Nobody".')
+  })
+
   it('searches every patient by exact phone number, ignoring its formatting', async () => {
     const found = { ...patient(ID3, 'Alex', 'Example'), telecom: [{ system: 'phone', value: '555-0142' }] }
     const list = vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [found], page: 1, limit: 50, total: 1, totalPages: 1 })
@@ -163,7 +223,7 @@ describe('PatientPicker', () => {
 
   it('does not offer an exact search the API would reject or that is too vague', async () => {
     const { input, options } = await setup()
-    for (const q of ['1990-02-30', '1984', 'Jane Doe', 'not-an-email@']) {
+    for (const q of ['1990-02-30', '1984', 'Jane 1984', 'not-an-email@']) {
       await type(input, q)
       expect(options().some((o) => o.textContent?.includes('Search all patients'))).toBe(false)
     }

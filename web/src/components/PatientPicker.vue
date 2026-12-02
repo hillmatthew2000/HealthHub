@@ -12,7 +12,9 @@ import Spinner from './Spinner.vue'
 // filters the patients the form already loaded as you type. The API matches
 // family names, phone numbers, email addresses and birth dates exactly, so a
 // search of every patient is an explicit option rather than a request on
-// each keystroke.
+// each keystroke. Several words offer two family name searches: the whole
+// text, for names such as "van der Berg", and the last word, for a given
+// name followed by a family name.
 
 const props = defineProps<{
   modelValue: string
@@ -38,23 +40,32 @@ interface Lookup {
 const MIN_PHONE_DIGITS = 7
 
 /**
- * The exact search the API can run for what was typed, if any. The box is
- * read the way the patient list reads its search: a date searches birth
- * dates, an email address or phone number searches contacts, and a single
- * word searches family names.
+ * The exact searches the API can run for what was typed. The box is read the
+ * way the patient list reads its search: a date searches birth dates, an
+ * email address or phone number searches contacts, and anything else
+ * searches family names. Text with digits in it is not a name.
  */
-function lookupFor(q: string): Lookup | null {
-  const s = q.trim()
-  if (!s || s.length > 200) return null
+function lookupsFor(q: string): Lookup[] {
+  const s = q.trim().replace(/\s+/g, ' ')
+  if (!s || s.length > 200) return []
   const parsed = parsePatientSearch(s)
-  if (parsed.birthdate) return isIsoDate(s) ? { by: 'birthdate', value: s } : null
+  if (parsed.birthdate) return isIsoDate(s) ? [{ by: 'birthdate', value: s }] : []
   if (parsed.telecom) {
-    if (s.includes('@')) return isEmail(s) ? { by: 'email', value: s } : null
-    return s.replace(/\D/g, '').length >= MIN_PHONE_DIGITS ? { by: 'phone', value: s } : null
+    if (s.includes('@')) return isEmail(s) ? [{ by: 'email', value: s }] : []
+    return s.replace(/\D/g, '').length >= MIN_PHONE_DIGITS ? [{ by: 'phone', value: s }] : []
   }
-  // Several words are most likely a given and a family name, which the API
-  // cannot search together.
-  return /[\s\d]/.test(s) ? null : { by: 'family', value: s }
+  if (/\d/.test(s)) return []
+  const words = s.split(' ')
+  const last = words[words.length - 1]!
+  // The API cannot search a given and a family name together, so several
+  // words offer the whole text as one family name and the last word alone.
+  if (words.length > 1 && last.length > 1) {
+    return [
+      { by: 'family', value: s },
+      { by: 'family', value: last },
+    ]
+  }
+  return [{ by: 'family', value: s }]
 }
 
 /** Normalises a contact the way the API's search index does. */
@@ -64,7 +75,9 @@ function normContact(v: string): string {
 }
 
 function keyOf(l: Lookup): string {
-  const v = l.by === 'phone' ? normContact(l.value) : l.by === 'birthdate' ? l.value : l.value.toLowerCase()
+  // Family names compare the way the API normalises them: lower case, with
+  // runs of spaces collapsed.
+  const v = l.by === 'phone' ? normContact(l.value) : l.by === 'birthdate' ? l.value : l.value.toLowerCase().replace(/\s+/g, ' ')
   return `${l.by}:${v}`
 }
 
@@ -88,11 +101,21 @@ function describe(l: Lookup): string {
   }
 }
 
-const LOOKUP_HINTS: Record<Lookup['by'], string> = {
-  family: 'Exact match, not case sensitive.',
-  birthdate: 'Exact date.',
-  phone: 'Exact number. Spaces, dashes and brackets are ignored.',
-  email: 'Exact address, not case sensitive.',
+/** What a search matches, shown under its option. */
+function hint(l: Lookup, all: Lookup[]): string {
+  switch (l.by) {
+    case 'family':
+      if (all.length < 2) return 'Exact match, not case sensitive.'
+      return l === all[0]
+        ? 'The whole text as one family name. Exact match, not case sensitive.'
+        : 'The last word as the family name, after a given name.'
+    case 'birthdate':
+      return 'Exact date.'
+    case 'phone':
+      return 'Exact number. Spaces, dashes and brackets are ignored.'
+    case 'email':
+      return 'Exact address, not case sensitive.'
+  }
 }
 
 const query = ref('')
@@ -122,14 +145,15 @@ function label(p: Patient): string {
 const terms = computed(() => query.value.trim().toLowerCase().split(/\s+/).filter(Boolean))
 const editing = computed(() => !selected.value || query.value !== label(selected.value))
 
-/** The exact search available for what is typed now. */
-const current = computed(() => (editing.value ? lookupFor(query.value) : null))
-const currentKey = computed(() => (current.value ? keyOf(current.value) : ''))
-const searchedNow = computed(() => !!currentKey.value && results.value.has(currentKey.value))
+/** The exact searches available for what is typed now. */
+const current = computed(() => (editing.value ? lookupsFor(query.value) : []))
+/** Those that have run, in order. */
+const done = computed(() => current.value.filter((l) => results.value.has(keyOf(l))))
+const searchedAll = computed(() => current.value.length > 0 && done.value.length === current.value.length)
 
 /** The contact a phone or email search matched, to help confirm the right person. */
 function matchingContact(p: Patient): string | undefined {
-  const l = current.value ?? searched.value
+  const l = current.value[0] ?? searched.value
   if (!l || (l.by !== 'phone' && l.by !== 'email')) return undefined
   const want = normContact(l.value)
   return p.telecom?.find((t) => t.value && normContact(t.value) === want)?.value
@@ -155,22 +179,28 @@ const matches = computed(() => {
   // Patients the API found for this exact search come first, whether or not
   // they also match the text as typed (a phone number may be formatted
   // differently on the record).
-  const fromLookup = (results.value.get(currentKey.value) ?? []).flatMap((id) => known.value.get(id) ?? [])
-  const ids = new Set(fromLookup.map((p) => p.id))
+  const ids = new Set<string>()
+  const fromLookup: Patient[] = []
+  for (const id of done.value.flatMap((l) => results.value.get(keyOf(l)) ?? [])) {
+    const p = known.value.get(id)
+    if (p && !ids.has(id)) fromLookup.push(p)
+    ids.add(id)
+  }
   return [...fromLookup, ...all.filter((p) => !ids.has(p.id) && terms.value.every((t) => haystack(p).includes(t)))]
 })
 
-/** The exact search to offer, unless it has already run. */
-const offer = computed(() => (current.value && !searchedNow.value && !searching.value ? current.value : null))
+/** The exact searches to offer, leaving out any that have already run. */
+const offers = computed(() => (searching.value ? [] : current.value.filter((l) => !results.value.has(keyOf(l)))))
 
 interface Item {
   kind: 'patient' | 'lookup'
   patient?: Patient
+  lookup?: Lookup
 }
 
 const items = computed<Item[]>(() => [
   ...matches.value.map((p) => ({ kind: 'patient' as const, patient: p })),
-  ...(offer.value ? [{ kind: 'lookup' as const }] : []),
+  ...offers.value.map((l) => ({ kind: 'lookup' as const, lookup: l })),
 ])
 
 const status = computed(() => {
@@ -183,7 +213,7 @@ const status = computed(() => {
 
 const emptyText = computed(() => {
   if (searching.value) return 'Searching...'
-  if (searchedNow.value && current.value) return `No patients with ${describe(current.value)}.`
+  if (searchedAll.value) return `No patients with ${current.value.map(describe).join(' or ')}.`
   return 'No matching patients.'
 })
 
@@ -215,8 +245,8 @@ function onInput(): void {
 
 function choose(item: Item | undefined): void {
   if (!item) return
-  if (item.kind === 'lookup') {
-    if (offer.value) void lookup(offer.value)
+  if (item.lookup) {
+    void lookup(item.lookup)
     return
   }
   const p = item.patient!
@@ -238,8 +268,10 @@ async function lookup(l: Lookup): Promise<void> {
       page.data.map((p) => p.id),
     )
     open.value = true
+    searching.value = false
     await nextTick()
-    active.value = page.data.length ? 0 : -1
+    // The first result, or the other search still on offer.
+    active.value = items.value.length ? 0 : -1
   } catch {
     searchError.value = true
     searched.value = null
@@ -367,13 +399,13 @@ watch(active, async (i) => {
       <li
         v-for="(item, i) in items"
         :id="optionId(i)"
-        :key="item.patient?.id ?? 'lookup'"
+        :key="item.patient?.id ?? `lookup-${i}`"
         role="option"
         :aria-selected="item.patient ? item.patient.id === modelValue : false"
         :class="[
           'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm',
           i === active ? 'bg-brand-50 dark:bg-brand-950/60' : '',
-          item.kind === 'lookup' ? 'border-t border-slate-100 dark:border-slate-800' : '',
+          item.kind === 'lookup' && items[i - 1]?.kind === 'patient' ? 'border-t border-slate-100 dark:border-slate-800' : '',
         ]"
         @mousedown.prevent
         @mousemove="active = i"
@@ -386,11 +418,11 @@ watch(active, async (i) => {
           </span>
           <AppIcon v-if="item.patient.id === modelValue" name="check" class="size-4 shrink-0 text-brand-700 dark:text-brand-300" />
         </template>
-        <template v-else-if="offer">
+        <template v-else-if="item.lookup">
           <AppIcon name="search" class="text-muted size-4 shrink-0" />
           <span class="min-w-0 flex-1">
-            <span class="block font-medium break-words text-brand-700 dark:text-brand-300">Search all patients with {{ describe(offer) }}</span>
-            <span class="text-muted block text-xs">{{ LOOKUP_HINTS[offer.by] }}</span>
+            <span class="block font-medium break-words text-brand-700 dark:text-brand-300">Search all patients with {{ describe(item.lookup) }}</span>
+            <span class="text-muted block text-xs">{{ hint(item.lookup, current) }}</span>
           </span>
         </template>
       </li>
