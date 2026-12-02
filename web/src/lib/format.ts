@@ -133,6 +133,38 @@ export function observationValue(o: Observation): string {
   return formatValue(o)
 }
 
+const LOINC_SYSTOLIC = '8480-6'
+const LOINC_DIASTOLIC = '8462-4'
+
+/**
+ * A one-line value for lists. A panel such as a blood pressure reading keeps
+ * its values in components, so it reads "142/84 mm[Hg]" for systolic and
+ * diastolic readings in the same unit, or else "3 components". Empty when
+ * there is nothing to show.
+ */
+export function observationListValue(o: Observation): string {
+  const own = formatValue(o)
+  if (own) return own
+  const components = o.component ?? []
+  if (!components.some((c) => formatValue(c))) return ''
+  const reading = (code: string) =>
+    components.find((c) => c.code.coding?.some((x) => x.code === code))?.valueQuantity
+  const sys = reading(LOINC_SYSTOLIC)
+  const dia = reading(LOINC_DIASTOLIC)
+  if (
+    typeof sys?.value === 'number' &&
+    typeof dia?.value === 'number' &&
+    !sys.comparator &&
+    !dia.comparator &&
+    quantityUnit(sys) === quantityUnit(dia)
+  ) {
+    const unit = quantityUnit(sys)
+    return `${sys.value}/${dia.value}${unit ? ` ${unit}` : ''}`
+  }
+  const n = components.length
+  return `${n} ${n === 1 ? 'component' : 'components'}`
+}
+
 /** The main line of a reference range: its limits, or else its text. */
 export function referenceRangeText(r: ReferenceRange): string {
   return formatRange(r.low, r.high) || r.text?.trim() || ''

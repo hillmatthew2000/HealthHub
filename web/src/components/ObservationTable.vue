@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Observation } from '@/api/types'
-import { categoryCodes, formatDateTime, isAbnormal, observationPatientId, observationTitle, observationValue, shortId } from '@/lib/format'
+import { categoryCodes, formatDateTime, isAbnormal, observationPatientId, observationListValue, observationTitle, shortId } from '@/lib/format'
 import ObservationStatus from './ObservationStatus.vue'
 import StatusBadge from './StatusBadge.vue'
 import TableSkeleton from './TableSkeleton.vue'
@@ -45,7 +45,8 @@ const skeletonCols = computed(() => ['', ...(props.showPatient ? [''] : []), '',
           </td>
           <td role="cell" class="whitespace-nowrap" data-label="Value">
             <span>
-              <span class="font-mono tabular-nums">{{ observationValue(o) || 'No value' }}</span>
+              <span v-if="observationListValue(o)" class="font-mono tabular-nums">{{ observationListValue(o) }}</span>
+              <span v-else class="text-muted">No value</span>
               <StatusBadge v-if="isAbnormal(o)" tone="danger" class="ml-2">Abnormal</StatusBadge>
             </span>
           </td>

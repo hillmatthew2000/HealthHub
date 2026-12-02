@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { Observation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { isAbnormal, observationPatientId, observationTitle, observationValue, shortId, titleCase, userName } from '@/lib/format'
+import { isAbnormal, observationPatientId, observationListValue, observationTitle, shortId, titleCase, userName } from '@/lib/format'
 import { HEALTH_LABELS, useHealth } from '@/lib/health'
 import { usePatientNames } from '@/lib/patientNames'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
@@ -270,7 +270,10 @@ onBeforeUnmount(health.stop)
                   </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <span class="font-mono text-sm text-slate-800 tabular-nums dark:text-slate-100">{{ observationValue(o) || 'No value' }}</span>
+                  <span v-if="observationListValue(o)" class="font-mono text-sm text-slate-800 tabular-nums dark:text-slate-100">{{
+                    observationListValue(o)
+                  }}</span>
+                  <span v-else class="text-muted text-sm">No value</span>
                   <StatusBadge v-if="isAbnormal(o)" tone="danger">Abnormal</StatusBadge>
                   <ObservationStatus :status="o.status" />
                 </div>

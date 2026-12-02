@@ -20,6 +20,7 @@ import {
   formatRelative,
   formatValue,
   isAbnormal,
+  observationListValue,
   observationValue,
   patientName,
   referenceRangeQualifiers,
@@ -427,5 +428,32 @@ describe('observation values and reference ranges', () => {
     expect(referenceRangeQualifiers(range)).toEqual(['Normal range', 'Female', 'Age 18 to 65 years', 'Adult reference'])
     expect(referenceRangeText({ text: 'Negative' })).toBe('Negative')
     expect(referenceRangeQualifiers({ text: 'Negative' })).toEqual([])
+  })
+})
+
+describe('observationListValue', () => {
+  const comp = (code: string, value: number, unit = 'mm[Hg]'): ObservationComponent => ({
+    code: { coding: [{ system: 'http://loinc.org', code }] },
+    valueQuantity: { value, unit },
+  })
+  const panel = (component: ObservationComponent[]): Observation => ({ ...observation, valueQuantity: undefined, component })
+
+  it('uses the observation value when it has one', () => {
+    expect(observationListValue(observation)).toBe('7.2 mmol/L')
+  })
+
+  it('reads a blood pressure panel as systolic over diastolic', () => {
+    expect(observationListValue(panel([comp('8480-6', 142), comp('8462-4', 84), comp('8867-4', 76, '/min')]))).toBe('142/84 mm[Hg]')
+  })
+
+  it('counts the components of any other panel', () => {
+    expect(observationListValue(panel([comp('8480-6', 142), comp('8867-4', 76, '/min')]))).toBe('2 components')
+    expect(observationListValue(panel([comp('8480-6', 142, 'mm[Hg]'), comp('8462-4', 11, 'kPa')]))).toBe('2 components')
+    expect(observationListValue(panel([comp('8867-4', 76, '/min')]))).toBe('1 component')
+  })
+
+  it('is empty when nothing has a value', () => {
+    expect(observationListValue(panel([]))).toBe('')
+    expect(observationListValue(panel([{ code: { text: 'Pending' }, dataAbsentReason: { text: 'Not performed' } }]))).toBe('')
   })
 })
