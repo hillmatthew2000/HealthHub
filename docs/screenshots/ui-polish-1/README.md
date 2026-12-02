@@ -47,3 +47,27 @@ showing the patient record as it prints.
   as you type.
 - `leave-confirm`: the prompt shown when leaving a patient form with
   unsaved changes.
+
+## Round 3
+
+`round-3/` holds after shots for the pages the third round changed, taken
+the same way against the same kind of mock API (invented records only). The
+mock added a blood pressure panel with components, reference ranges on a
+few results, and exact phone and birth date filtering.
+
+- `picker-phone-offer`: the patient picker offering an exact search of
+  every patient by phone number, with formatting ignored.
+- `picker-phone-result`: the result of that search, an inactive patient
+  not in the preloaded list, with the matching number shown.
+- `picker-birthdate-offer`: the same offer for a birth date.
+- `observation-view-components` (and `-full`, the whole page on a phone):
+  the read-only view of a blood pressure panel, its components with their
+  own reference ranges, body site and method. Signed in as a nurse.
+- `observation-view-ranges`: a result with two reference ranges, each with
+  who it applies to.
+- `observation-edit-kept`: the edit form showing components, read only,
+  that it keeps unchanged on save.
+- `observation-print`: an observation as it prints, from the edit page.
+- `patient-print`: the patient record as it prints, now with exact times.
+- `session-warning`: the warning two minutes before the session ends, on a
+  form with unsaved changes.
