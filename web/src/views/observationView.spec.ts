@@ -234,3 +234,36 @@ describe('observation page while it loads', () => {
     expect(el.querySelectorAll('header .skeleton.h-10')).toHaveLength(2)
   })
 })
+
+describe('new observation back link', () => {
+  async function openNew(query: string) {
+    const Shell = { render: () => h(RouterView) }
+    mounted = await mount(Shell, {}, {}, [
+      { path: '/', component: { render: () => null } },
+      { path: '/observations', component: { render: () => null } },
+      { path: '/observations/new', component: ObservationFormView },
+      { path: '/patients/:id', component: { render: () => null } },
+    ])
+    useAuthStore().applySession({
+      token: 't',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      user: { id: 'u1', email: 'a@example.com', firstName: 'Avery', lastName: 'Admin', roles: ['admin'], active: true, createdAt: '' },
+    })
+    await mounted.router.push(`/observations/new${query}`)
+    await flush()
+    await flush()
+    return mounted.el.querySelector<HTMLAnchorElement>('a.back-link')!
+  }
+
+  it('names the patient it came from, like every other back link names its page', async () => {
+    const link = await openNew(`?patient=${PID}`)
+    expect(link.textContent!.trim()).toBe('Jane Doe')
+    expect(link.getAttribute('href')).toBe(`/patients/${PID}`)
+  })
+
+  it('goes back to Observations otherwise', async () => {
+    const link = await openNew('')
+    expect(link.textContent!.trim()).toBe('Observations')
+    expect(link.getAttribute('href')).toBe('/observations')
+  })
+})

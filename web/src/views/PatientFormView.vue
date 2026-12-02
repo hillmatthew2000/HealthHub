@@ -113,7 +113,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 <template>
   <div class="max-w-4xl">
     <RouterLink :to="cancelTo" class="back-link">
-      <AppIcon name="arrow-left" class="size-4" /> {{ isEdit ? 'Back to patient' : 'Patients' }}
+      <AppIcon name="arrow-left" class="size-4" /> {{ isEdit ? (original ? patientName(original) : 'Patient') : 'Patients' }}
     </RouterLink>
     <PageHeader
       :title="isEdit ? (original ? `Edit ${patientName(original)}` : 'Edit patient') : 'New patient'"

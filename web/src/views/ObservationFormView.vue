@@ -193,15 +193,24 @@ const actionPlaceholders = computed(() => [
   ...(auth.can('observations', 'delete') ? ['w-24'] : []),
 ])
 
-const backTo = computed(() =>
-  !isEdit.value && form.value.patientId && qs(route.query, 'patient') ? `/patients/${form.value.patientId}` : '/observations',
-)
+// A new observation started from a patient record goes back to that record,
+// named like every other back link, even if another patient is picked.
+const fromPatient = computed(() => {
+  const id = qs(route.query, 'patient')
+  return !isEdit.value && isUuid(id) ? id : ''
+})
+const backTo = computed(() => (fromPatient.value ? `/patients/${fromPatient.value}` : '/observations'))
+const backLabel = computed(() => {
+  if (!fromPatient.value) return 'Observations'
+  const p = patients.value.find((x) => x.id === fromPatient.value)
+  return p ? patientName(p) : 'Patient'
+})
 </script>
 
 <template>
   <div class="max-w-4xl">
     <RouterLink :to="backTo" class="back-link">
-      <AppIcon name="arrow-left" class="size-4" /> {{ backTo === '/observations' ? 'Observations' : 'Back to patient' }}
+      <AppIcon name="arrow-left" class="size-4" /> {{ backLabel }}
     </RouterLink>
     <p v-if="original" class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block">
       HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.

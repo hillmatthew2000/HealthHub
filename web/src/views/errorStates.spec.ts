@@ -184,6 +184,8 @@ describe('record load errors', () => {
     expect(get).toHaveBeenCalledTimes(2)
     expect(el.querySelector('[role="alert"]')).toBeNull()
     expect(el.textContent).toContain('Fields marked * are required.')
+    // The back link names the record it returns to, like the other back links.
+    expect(el.querySelector('a.back-link')!.textContent!.trim()).toBe('Jane Doe')
     expect(el.querySelector('form')).not.toBeNull()
   })
 })
