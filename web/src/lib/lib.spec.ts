@@ -478,8 +478,8 @@ describe('given and family name search', () => {
     expect(matchesGivenNames(p, ['annie', 'maria'])).toBe(false)
     expect(matchesGivenNames(p, ['erik'])).toBe(false)
     expect(matchesGivenNames({ name: [{ given: ['Mary Ann'], family: 'Lee' }] }, ['ann'])).toBe(true)
-    expect(matchesGivenNames({}, ['ann'])).toBe(false)
-    expect(matchesGivenNames({}, [])).toBe(true)
+    expect(matchesGivenNames({ name: [] }, ['ann'])).toBe(false)
+    expect(matchesGivenNames({ name: [] }, [])).toBe(true)
   })
 
   it('describes the search', () => {
