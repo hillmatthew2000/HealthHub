@@ -144,7 +144,11 @@ onMounted(() => void loadUsers())
       novalidate
       @submit.prevent="apply()"
     >
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <!-- The same grid as the observation filters: two rows of three on wide
+           screens with the actions closing the second row level with the
+           inputs, two columns on tablets and laptops, one on phones. Five in
+           a row clipped the dates at 1024 pixels. -->
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div>
           <label for="a-actor" class="label">Actor</label>
           <select v-if="users.size" id="a-actor" v-model="filters.actor" class="input">
@@ -205,10 +209,10 @@ onMounted(() => void loadUsers())
           />
           <p v-if="localErrors.to" id="a-to-err" class="field-error">To {{ localErrors.to }}</p>
         </div>
-      </div>
-      <div class="form-actions mt-4">
-        <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
-        <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
+        <div class="form-actions max-sm:mt-1 sm:pt-6.5">
+          <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
+          <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
+        </div>
       </div>
     </form>
 

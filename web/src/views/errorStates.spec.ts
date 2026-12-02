@@ -11,6 +11,7 @@ import { byText, flush, mount, type Mounted } from '@/test/mount'
 import ObservationsView from './ObservationsView.vue'
 import PatientFormView from './PatientFormView.vue'
 import UserEditView from './UserEditView.vue'
+import AuditView from './AuditView.vue'
 import UsersView from './UsersView.vue'
 
 let mounted: Mounted | undefined
@@ -48,6 +49,7 @@ async function open(path: string) {
     { path: '/observations/new', component: { render: () => null } },
     { path: '/patients/:id/edit', component: PatientFormView, props: true },
     { path: '/patients/:id', component: { render: () => null } },
+    { path: '/audit', component: AuditView },
   ])
   useAuthStore().applySession({ token: 't', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: admin })
   await mounted.router.push(path)
@@ -196,5 +198,24 @@ describe('observation filters', () => {
     const labels = [...grid.querySelectorAll('label')].map((l) => l.textContent)
     expect(labels).toEqual(['Status', 'Category', 'Code', 'Patient ID', 'From', 'To'])
     expect(grid.lastElementChild!.querySelector('button[type="submit"]')!.textContent).toContain('Apply filters')
+  })
+})
+
+describe('audit filters', () => {
+  it('uses the observation filter grid: rows of three on wide screens, the actions closing the last row', async () => {
+    vi.spyOn(api.users, 'list').mockResolvedValue({ data: [admin, parker], page: 1, limit: 100, total: 2, totalPages: 1 })
+    vi.spyOn(api.audit, 'list').mockResolvedValue({ data: [], page: 1, limit: 50, total: 0, totalPages: 1 })
+    const el = await open('/audit?resourceType=patient')
+    const grid = el.querySelector('#audit-filters > .grid')!
+    expect(grid.className).toContain('sm:grid-cols-2')
+    expect(grid.className).toContain('xl:grid-cols-3')
+    expect(grid.className).not.toMatch(/grid-cols-5/)
+    const labels = [...grid.querySelectorAll('label')].map((l) => l.textContent)
+    expect(labels).toEqual(['Actor', 'Resource type', 'Record ID', 'From', 'To'])
+    const actions = grid.lastElementChild!
+    expect(actions.classList).toContain('form-actions')
+    expect([...actions.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Clear filters', 'Apply filters'])
+    // Nothing sits outside the grid, so the actions line up with the inputs.
+    expect(el.querySelector('#audit-filters')!.children).toHaveLength(1)
   })
 })
