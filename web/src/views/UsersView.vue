@@ -62,7 +62,7 @@ watch(() => route.query, () => void load(), { immediate: true })
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
-        <div class="table-scroll">
+        <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Users</caption>
             <thead role="rowgroup">
@@ -112,7 +112,7 @@ watch(() => route.query, () => void load(), { immediate: true })
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" title="No users" icon="users">
+        <EmptyState v-if="page && page.data.length === 0" title="No users yet" icon="users">
           Staff accounts appear here once they are created.
           <template v-if="auth.can('users', 'create')" #actions>
             <RouterLink to="/users/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New user</RouterLink>

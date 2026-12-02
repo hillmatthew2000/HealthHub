@@ -127,6 +127,18 @@ const appliedText = computed(() => collapseSpaces(qs(route.query, 'q')))
 
 const hasFilters = computed(() => !!(qs(route.query, 'q') || qs(route.query, 'gender') || qs(route.query, 'active')))
 
+/** Why a search found nobody, naming what was searched, and what to try next. */
+const noMatchText = computed(() => {
+  const narrowed = !!(qs(route.query, 'gender') || qs(route.query, 'active'))
+  const text = appliedText.value
+  if (!text) return 'No patient matches the gender and status chosen.'
+  const p = parsePatientSearch(qs(route.query, 'q'))
+  const also = narrowed ? ' The gender or status filter may also be hiding a match.' : ''
+  if (p.birthdate) return `No patient was born on ${formatDate(p.birthdate)}.${also}`
+  if (p.telecom) return `No patient has the phone number or email "${text}". Enter it in full, as it was recorded.${also}`
+  return `No patient has the family name "${text}". Names must match in full, so check the spelling, or search by phone, email or birth date.${also}`
+})
+
 watch(
   () => route.query,
   () => {
@@ -227,7 +239,8 @@ watch(
             status filter to check the rest.
           </span>
         </p>
-        <div class="table-scroll">
+        <!-- Column headings over no rows say nothing: the empty state stands alone. -->
+        <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Patients</caption>
             <thead role="rowgroup">
@@ -272,7 +285,7 @@ watch(
           <template v-else-if="offerGivenFamily">
             No patient has the family name "{{ appliedText }}". If it is a given name then a family name, search it that way.
           </template>
-          <template v-else-if="hasFilters">Search matches whole values exactly. Check the spelling, or search by another field.</template>
+          <template v-else-if="hasFilters">{{ noMatchText }}</template>
           <template v-else-if="auth.can('patients', 'create')">Create the first patient record to get started.</template>
           <template v-else>Patient records appear here once staff create them.</template>
           <template v-if="hasFilters || auth.can('patients', 'create')" #actions>
@@ -280,7 +293,10 @@ watch(
               <AppIcon name="search" class="size-4" /> Search as given and family name
             </button>
             <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear search</button>
-            <RouterLink v-else to="/patients/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New patient</RouterLink>
+            <!-- Not found is often the moment to register someone. -->
+            <RouterLink v-if="!offerGivenFamily && auth.can('patients', 'create')" to="/patients/new" class="btn btn-primary">
+              <AppIcon name="plus" class="size-4" /> New patient
+            </RouterLink>
           </template>
         </EmptyState>
         <PaginationBar

@@ -303,12 +303,12 @@ function onTabKey(e: KeyboardEvent): void {
         <div class="table-card">
           <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>
-            <ObservationTable :observations="obs?.data ?? []" :loading="obsLoading" />
-            <EmptyState v-if="obs && obs.data.length === 0" title="No observations" icon="beaker">
-              Nothing has been recorded for this patient yet.
+            <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
+            <EmptyState v-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
+              Results recorded for {{ patientName(patient) }} appear here.
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
-                  <AppIcon name="plus" class="size-4" /> Record an observation
+                  <AppIcon name="plus" class="size-4" /> New observation
                 </RouterLink>
               </template>
             </EmptyState>

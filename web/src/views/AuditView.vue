@@ -231,7 +231,7 @@ onMounted(() => void loadUsers())
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
-        <div class="table-scroll">
+        <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
             <thead role="rowgroup">

@@ -206,7 +206,7 @@ watch(
     <div class="table-card">
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
-        <ObservationTable :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
+        <ObservationTable v-if="page?.data.length !== 0" :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
         <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
           <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
           <template v-else>Results recorded for patients appear here.</template>
