@@ -28,3 +28,22 @@ that serves invented records only: names such as Jane Doe and John Smith,
 data was used. The signed-in user is a fake administrator, Avery Admin.
 
 Times and dates in the shots are relative to when they were taken.
+
+## Round 2
+
+`round-2/` holds after shots for the pages the second round changed, taken
+the same way against the same kind of mock API (invented records only).
+The extra device `a4` is a 794 x 1123 viewport with print media emulated,
+showing the patient record as it prints.
+
+- `dashboard`, `audit`, `users`: relative times such as "2 hours ago",
+  with the exact time on hover (and shown beneath it in the audit list).
+- `patients`: the shorter "Any status" filter label on phones.
+- `patient-detail`: the Print action (hidden on phones).
+- `patient-print`: the print stylesheet.
+- `observation-view-readonly`: the read-only observation view, signed in
+  as a nurse, who may read observations but not change them.
+- `observation-patient-picker`: the searchable patient picker, filtering
+  as you type.
+- `leave-confirm`: the prompt shown when leaving a patient form with
+  unsaved changes.
