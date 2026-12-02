@@ -67,6 +67,32 @@ function statHint(s: Stat): string {
   return ''
 }
 
+/**
+ * What a screen reader says for a total's card: its name, its figure and the
+ * line under it, as one phrase. While the figure loads it says so, instead of
+ * a bare number or nothing.
+ */
+function statSummary(s: Stat): string {
+  if (s.error) return `${s.label}: unavailable`
+  if (s.value === null) return `${s.label}: loading`
+  const hint = statHint(s)
+  return `${s.label}: ${s.value.toLocaleString()}${hint ? `, ${hint.charAt(0).toLowerCase()}${hint.slice(1)}` : ''}`
+}
+
+const statsLoading = computed(() => stats.value.some((s) => s.value === null && !s.error))
+
+/**
+ * One polite message for the whole row of totals, instead of one per card:
+ * "Loading totals" while any is pending, then every figure once they have
+ * all arrived, so a screen reader hears them together, once.
+ */
+const statsStatus = computed(() => {
+  if (stats.value.length === 0) return ''
+  if (statsLoading.value) return 'Loading totals.'
+  const parts = stats.value.map((s) => (s.error ? `${s.label} unavailable` : `${s.label} ${s.value?.toLocaleString()}`))
+  return `Totals loaded. ${parts.join(', ')}.`
+})
+
 const activeShare = computed(() => {
   const total = statValue('patients')
   const active = statValue('active')
@@ -201,11 +227,13 @@ onBeforeUnmount(health.stop)
     </div>
 
     <template v-else>
-      <section aria-label="Totals" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <p class="sr-only" role="status" data-stats-status>{{ statsStatus }}</p>
+      <section aria-label="Totals" :aria-busy="statsLoading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <RouterLink
           v-for="s in stats"
           :key="s.key"
           :to="s.to"
+          :aria-label="statSummary(s)"
           class="card group relative flex flex-col gap-3 p-5 transition hover:border-brand-300 hover:shadow-md dark:hover:border-brand-700"
         >
           <div class="flex items-start justify-between gap-3">
@@ -216,7 +244,7 @@ onBeforeUnmount(health.stop)
           </div>
           <p class="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
             <span v-if="s.error" class="text-base font-medium text-red-700 dark:text-red-400" :title="String(s.error)">Unavailable</span>
-            <span v-else-if="s.value === null" class="skeleton inline-block h-8 w-16 align-middle" aria-label="Loading" />
+            <span v-else-if="s.value === null" class="skeleton inline-block h-8 w-16 align-middle" aria-hidden="true" />
             <span v-else>{{ s.value.toLocaleString() }}</span>
           </p>
           <div v-if="s.key === 'active' && activeShare !== null" class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
