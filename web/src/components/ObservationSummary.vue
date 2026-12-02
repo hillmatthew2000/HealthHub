@@ -191,7 +191,7 @@ const otherElements = computed(() =>
             </RouterLink>
             <p v-else>{{ patientName ?? `Patient ${shortId(patientId)}` }}</p>
             <p class="mt-1 flex items-center gap-1">
-              <span class="text-muted min-w-0 font-mono text-xs break-all">{{ patientId }}</span>
+              <span class="text-muted min-w-0 font-mono text-xs break-words">{{ patientId }}</span>
               <CopyButton :value="patientId" label="Copy patient ID" />
             </p>
           </template>
@@ -205,7 +205,7 @@ const otherElements = computed(() =>
           <div>
             <dt class="term">Observation ID</dt>
             <dd class="mt-1 flex items-center gap-1">
-              <span class="min-w-0 font-mono text-xs break-all select-all">{{ o.id }}</span>
+              <span class="min-w-0 font-mono text-xs break-words select-all">{{ o.id }}</span>
               <CopyButton :value="o.id" label="Copy observation ID" />
             </dd>
           </div>

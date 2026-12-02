@@ -29,7 +29,9 @@ function onLimit(e: Event): void {
       </template>
       <template v-else>No results</template>
     </p>
-    <div class="flex items-center justify-between gap-4 sm:justify-end">
+    <!-- Wraps on phones, where rows per page and the page buttons together
+         are wider than the card and the Next button was cut off. -->
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:justify-end">
       <div class="flex items-center gap-2">
         <label :for="sizeId" class="whitespace-nowrap">Rows per page</label>
         <select :id="sizeId" class="input w-auto py-1.5 pr-8" :value="limit" @change="onLimit">

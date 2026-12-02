@@ -237,7 +237,7 @@ function onTabKey(e: KeyboardEvent): void {
             <div>
               <dt class="term">Patient ID</dt>
               <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-all select-all">{{ patient.id }}</span>
+                <span class="min-w-0 font-mono text-xs break-words select-all">{{ patient.id }}</span>
                 <CopyButton :value="patient.id" label="Copy patient ID" />
               </dd>
             </div>
