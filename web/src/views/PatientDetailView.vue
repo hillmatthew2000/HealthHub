@@ -103,7 +103,7 @@ function onTabKey(e: KeyboardEvent): void {
 
     <template v-if="error">
       <h1 id="page-title" tabindex="-1" class="sr-only">Patient</h1>
-      <ProblemAlert :error="error" :retry="load" />
+      <ProblemAlert :error="error" :retry="load" not-found="Patient not found" />
     </template>
 
     <template v-else-if="patient">
@@ -263,7 +263,7 @@ function onTabKey(e: KeyboardEvent): void {
       >
         <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
         <div class="table-card">
-          <div v-if="obsError" class="p-5"><ProblemAlert :error="obsError" :retry="loadObservations" /></div>
+          <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>
             <ObservationTable :observations="obs?.data ?? []" :loading="obsLoading" />
             <EmptyState v-if="obs && obs.data.length === 0" title="No observations" icon="beaker">

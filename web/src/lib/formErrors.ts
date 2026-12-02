@@ -43,3 +43,14 @@ export function clearErrorsOnEdit<T extends object>(form: T, errors: Ref<Errors>
     )
   }
 }
+
+/**
+ * Whether trying a failed request again could help: a network failure, a
+ * timeout, rate limiting or a server error. A record that does not exist or
+ * a request the API refused fails the same way every time, so pages offer
+ * "Try again" only for errors this returns true for.
+ */
+export function isRetryable(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return true
+  return e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500
+}

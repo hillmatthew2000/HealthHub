@@ -191,7 +191,7 @@ watch(
     </form>
 
     <div class="table-card">
-      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <ObservationTable :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
         <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">

@@ -42,27 +42,27 @@ const today = new Date().toISOString().slice(0, 10)
 const baseline = ref(snapshot(form.value))
 const { allowLeave } = useUnsavedChanges(() => loaded.value && snapshot(form.value) !== baseline.value)
 
-watch(
-  () => props.id,
-  async (id) => {
-    if (!id) {
-      form.value = emptyPatientForm()
-      baseline.value = snapshot(form.value)
-      loaded.value = true
-      return
-    }
-    loaded.value = false
-    try {
-      original.value = await api.patients.get(id)
-      form.value = patientToForm(original.value)
-      baseline.value = snapshot(form.value)
-      loaded.value = true
-    } catch (err) {
-      loadError.value = err
-    }
-  },
-  { immediate: true },
-)
+async function load(): Promise<void> {
+  const id = props.id
+  loadError.value = null
+  if (!id) {
+    form.value = emptyPatientForm()
+    baseline.value = snapshot(form.value)
+    loaded.value = true
+    return
+  }
+  loaded.value = false
+  try {
+    original.value = await api.patients.get(id)
+    form.value = patientToForm(original.value)
+    baseline.value = snapshot(form.value)
+    loaded.value = true
+  } catch (err) {
+    loadError.value = err
+  }
+}
+
+watch(() => props.id, load, { immediate: true })
 
 const err = (field: string) => fieldError(errors.value, field)
 
@@ -117,10 +117,10 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
     </RouterLink>
     <PageHeader
       :title="isEdit ? (original ? `Edit ${patientName(original)}` : 'Edit patient') : 'New patient'"
-      description="Fields marked * are required."
+      :description="loadError ? undefined : 'Fields marked * are required.'"
     />
 
-    <ProblemAlert v-if="loadError" :error="loadError" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="load" not-found="Patient not found" />
 
     <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" :title="isEdit ? 'Could not save the patient' : 'Could not create the patient'" />

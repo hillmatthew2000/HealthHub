@@ -60,18 +60,16 @@ function reset(u: UserInfo): void {
   errors.value = {}
 }
 
-watch(
-  () => props.id,
-  async (id) => {
-    loadError.value = null
-    try {
-      reset(await api.users.get(id))
-    } catch (e) {
-      loadError.value = e
-    }
-  },
-  { immediate: true },
-)
+async function load(): Promise<void> {
+  loadError.value = null
+  try {
+    reset(await api.users.get(props.id))
+  } catch (e) {
+    loadError.value = e
+  }
+}
+
+watch(() => props.id, load, { immediate: true })
 
 async function save(): Promise<void> {
   if (!user.value) return
@@ -119,7 +117,7 @@ async function save(): Promise<void> {
 
     <template v-if="loadError">
       <h1 id="page-title" tabindex="-1" class="sr-only">Edit user</h1>
-      <ProblemAlert :error="loadError" />
+      <ProblemAlert :error="loadError" :retry="load" not-found="User not found" />
     </template>
 
     <template v-else-if="user">

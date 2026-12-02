@@ -198,7 +198,7 @@ const backTo = computed(() =>
       HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.
       <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
     </p>
-    <PageHeader :title="title" :description="readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
+    <PageHeader :title="title" :description="loadError ? undefined : readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
       <template v-if="original" #eyebrow>
         <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
       </template>
@@ -215,7 +215,7 @@ const backTo = computed(() =>
       </template>
     </PageHeader>
 
-    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" not-found="Observation not found" />
 
     <ObservationSummary
       v-else-if="loaded && readOnly && original"

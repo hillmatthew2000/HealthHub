@@ -240,7 +240,7 @@ onBeforeUnmount(health.stop)
               View all <AppIcon name="chevron-right" class="size-4" />
             </RouterLink>
           </div>
-          <div v-if="recentError" class="p-5"><ProblemAlert :error="recentError" :retry="loadRecent" /></div>
+          <ProblemAlert v-if="recentError" panel :error="recentError" :retry="loadRecent" />
           <ul v-else-if="loadingRecent" class="divide-y divide-slate-100 dark:divide-slate-800" aria-busy="true" aria-label="Loading observations">
             <li v-for="i in 5" :key="i" class="flex items-center gap-4 px-5 py-4">
               <div class="flex-1 space-y-2">

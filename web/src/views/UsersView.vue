@@ -58,7 +58,7 @@ watch(() => route.query, () => void load(), { immediate: true })
     </PageHeader>
 
     <div class="table-card">
-      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <div class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">

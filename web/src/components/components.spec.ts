@@ -58,7 +58,9 @@ describe('ProblemAlert', () => {
   const problem = new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found', detail: 'No such patient.', requestId: 'req-1' })
 
   it('shows the detail and request ID, and a retry button only when asked', async () => {
-    const props = reactive<{ error: unknown; retry?: () => void }>({ error: problem })
+    // A server error: trying again could help, so a retry is offered when asked.
+    const unavailable = new ApiError({ ...problem.problem, title: 'Service Unavailable', status: 503, code: 'unavailable' })
+    const props = reactive<{ error: unknown; retry?: () => void }>({ error: unavailable })
     mounted = await mount(ProblemAlert, props)
     const alert = mounted.el.querySelector('[role="alert"]')!
     expect(alert.textContent).toContain('No such patient.')
