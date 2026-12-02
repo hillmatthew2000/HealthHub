@@ -101,9 +101,9 @@ describe('patient record while it loads', () => {
     vi.spyOn(api.patients, 'observations').mockReturnValue(new Promise(() => {}))
     const el = await open()
     const header = el.querySelector('[data-header-skeleton]')!
-    // Observation, Edit, Print (not on phones) and Delete for an administrator.
+    // New observation ("New" on phones), Edit, Print (not on phones) and Delete for an administrator.
     expect([...header.lastElementChild!.children].map((b) => b.className.replace('skeleton h-10 rounded-lg ', ''))).toEqual([
-      'w-32',
+      'w-20 sm:w-40',
       'w-20',
       'w-21 max-sm:hidden',
       'w-24',
@@ -119,5 +119,17 @@ describe('patient record while it loads', () => {
     const el = await open(['nurse'])
     const header = el.querySelector('[data-header-skeleton]')!
     expect(header.lastElementChild!.children).toHaveLength(1)
+  })
+})
+
+describe('patient record header', () => {
+  it('labels the primary button "New observation", shortened to "New" on phones but not for screen readers', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(0))
+    const el = await open()
+    const link = [...el.querySelectorAll<HTMLAnchorElement>('header a')].find((a) => a.textContent!.includes('New'))!
+    expect(link.textContent!.replace(/\s+/g, ' ').trim()).toBe('New observation')
+    // One span for the label, so the button's gap does not open up between the words.
+    expect(link.querySelector('span > span')!.className).toBe('max-sm:sr-only')
   })
 })

@@ -46,7 +46,7 @@ const canObservations = computed(() => auth.can('observations', 'read'))
 // Placeholders for the header buttons this role will see, sized like them,
 // so the tabs and cards do not move down when the record arrives.
 const actionPlaceholders = computed(() => [
-  ...(auth.can('observations', 'create') ? ['w-32'] : []),
+  ...(auth.can('observations', 'create') ? ['w-20 sm:w-40'] : []),
   ...(auth.can('patients', 'update') ? ['w-20'] : []),
   'w-21 max-sm:hidden',
   ...(auth.can('patients', 'delete') ? ['w-24'] : []),
@@ -157,7 +157,10 @@ function onTabKey(e: KeyboardEvent): void {
             :to="{ path: '/observations/new', query: { patient: patient.id } }"
             class="btn btn-primary"
           >
-            <AppIcon name="plus" class="size-4" /> Observation
+            <!-- "New observation", as on every other page. Phones show "New"
+                 so the header buttons stay on one row at 360 pixels; the
+                 rest of the name stays for screen readers and voice control. -->
+            <AppIcon name="plus" class="size-4" /> <span>New<span class="max-sm:sr-only"> observation</span></span>
           </RouterLink>
           <RouterLink v-if="auth.can('patients', 'update')" :to="`/patients/${patient.id}/edit`" class="btn btn-secondary">
             <AppIcon name="pencil" class="size-4" /> Edit
