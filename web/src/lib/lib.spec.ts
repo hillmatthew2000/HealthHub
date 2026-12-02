@@ -386,6 +386,10 @@ describe('formatRelative', () => {
     ['2026-09-01T12:00:00Z', '3 months ago'],
     ['2024-12-01T12:00:00Z', '2 years ago'],
     ['2026-12-01T15:00:00Z', 'in 3 hours'],
+    // Amounts that round up to the next unit read in that unit.
+    ['2026-12-01T11:00:25Z', '1 hour ago'],
+    ['2026-12-01T12:59:40Z', 'in 1 hour'],
+    ['2026-11-30T12:20:00Z', 'yesterday'],
   ])('%s is %s', (value, expected) => {
     expect(formatRelative(value, now)).toBe(expected)
   })

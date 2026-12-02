@@ -198,7 +198,7 @@ async function save(): Promise<void> {
             <div class="sm:col-span-2">
               <dt class="term">User ID</dt>
               <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-all select-all">{{ user.id }}</span>
+                <span class="min-w-0 font-mono text-xs break-words select-all">{{ user.id }}</span>
                 <CopyButton :value="user.id" label="Copy user ID" />
               </dd>
             </div>

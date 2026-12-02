@@ -239,7 +239,9 @@ export function formatRelative(value: string | Date | undefined, now: Date | num
   let amount = (d.getTime() - Number(now)) / 1000
   if (Math.abs(amount) < 45) return 'just now'
   for (const [unit, size] of relativeSteps) {
-    if (Math.abs(amount) < size) return relativeFmt.format(Math.round(amount), unit)
+    // Compare the rounded amount, so 59.6 minutes reads "1 hour ago" rather
+    // than "60 minutes ago".
+    if (Math.abs(Math.round(amount)) < size) return relativeFmt.format(Math.round(amount), unit)
     amount /= size
   }
   return formatDateTime(d.toISOString())

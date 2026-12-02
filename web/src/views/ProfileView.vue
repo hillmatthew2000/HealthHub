@@ -80,7 +80,7 @@ onMounted(load)
           <div class="sm:col-span-2">
             <dt class="term">User ID</dt>
             <dd class="mt-1 flex items-center gap-1">
-              <span class="min-w-0 font-mono text-xs break-all select-all">{{ profile.id }}</span>
+              <span class="min-w-0 font-mono text-xs break-words select-all">{{ profile.id }}</span>
               <CopyButton :value="profile.id" label="Copy user ID" />
             </dd>
           </div>
