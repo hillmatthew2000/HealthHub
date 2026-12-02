@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { noteAccountChange } from '@/lib/accountChange'
+import { clearErrorsOnEdit, focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
 import { type Errors, byteLength, charLength, fieldError, hasErrors, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -20,6 +22,10 @@ const form = reactive({ currentPassword: '', newPassword: '', confirm: '' })
 const errors = ref<Errors>({})
 const submitError = ref<unknown>(null)
 const saving = ref(false)
+clearErrorsOnEdit(form, errors)
+
+/** The form's names for the API's fields, for the error summary. */
+const LABELS = { currentPassword: 'Current password', newPassword: 'New password' }
 
 const length = computed(() => charLength(form.newPassword))
 const meter = computed(() => {
@@ -31,6 +37,8 @@ const meter = computed(() => {
   if (n >= 14 || variety >= 3) return { pct: 70, label: 'Good', cls: 'bg-brand-500' }
   return { pct: 50, label: 'Fair', cls: 'bg-amber-500' }
 })
+/** The confirmation matches a new password that is long enough. */
+const confirmed = computed(() => !!form.confirm && form.confirm === form.newPassword && !passwordProblem(form.newPassword))
 
 function validate(): Errors {
   const e: Errors = {}
@@ -46,8 +54,7 @@ async function submit(): Promise<void> {
   submitError.value = null
   errors.value = validate()
   if (hasErrors(errors.value)) {
-    await nextTick()
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    await focusFirstInvalid()
     return
   }
   saving.value = true
@@ -57,10 +64,12 @@ async function submit(): Promise<void> {
     auth.applySession(await api.auth.changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword }))
     form.currentPassword = form.newPassword = form.confirm = ''
     toast.success('Password changed. Your other sessions have been signed out.')
+    noteAccountChange('password')
     await router.push('/profile')
   } catch (e) {
     submitError.value = e
-    if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
+    errors.value = serverFieldErrors(e)
+    void focusFirstInvalid()
   } finally {
     saving.value = false
   }
@@ -74,8 +83,8 @@ async function submit(): Promise<void> {
 
     <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
       <div class="card-body space-y-4">
-        <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the password" />
-        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" required>
+        <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the password" />
+        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" hint="Confirms it is you making the change." required>
           <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
         </FormField>
         <div>
@@ -95,10 +104,17 @@ async function submit(): Promise<void> {
             <span class="text-muted w-16 text-right text-xs font-medium">{{ meter.label }}</span>
           </div>
         </div>
-        <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" required>
-          <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
-        </FormField>
-        <p class="text-muted flex gap-2 text-xs">
+        <div>
+          <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" required>
+            <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
+          </FormField>
+          <div aria-live="polite">
+            <p v-if="confirmed && !fieldError(errors, 'confirm')" class="field-hint flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+              <AppIcon name="check" class="size-3.5" /> Matches the new password.
+            </p>
+          </div>
+        </div>
+        <p class="flex gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:bg-slate-800/40 dark:text-slate-300">
           <AppIcon name="info" class="size-4 shrink-0" />
           Changing your password signs out your other sessions. This one stays signed in.
         </p>

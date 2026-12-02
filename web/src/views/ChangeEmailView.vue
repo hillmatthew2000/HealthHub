@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { noteAccountChange } from '@/lib/accountChange'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from '@/lib/emailForm'
-import { type Errors, EMAIL_MAX, fieldError, hasErrors } from '@/lib/validation'
+import { clearErrorsOnEdit, focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
@@ -21,13 +23,19 @@ const form = reactive(emptyChangeEmailForm())
 const errors = ref<Errors>({})
 const submitError = ref<unknown>(null)
 const saving = ref(false)
+clearErrorsOnEdit(form, errors)
+
+/** The form's names for the API's fields, for the error summary. */
+const LABELS = { currentPassword: 'Current password', newEmail: 'New email' }
+
+/** The confirmation matches a valid new address. */
+const confirmed = computed(() => !!form.confirmEmail && !emailProblem(form.newEmail) && sameEmail(form.confirmEmail, form.newEmail))
 
 async function submit(): Promise<void> {
   submitError.value = null
   errors.value = validateChangeEmailForm(form, auth.user?.email)
   if (hasErrors(errors.value)) {
-    await nextTick()
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    await focusFirstInvalid()
     return
   }
   saving.value = true
@@ -37,10 +45,12 @@ async function submit(): Promise<void> {
     auth.applySession(await api.auth.changeEmail(changeEmailRequest(form)))
     Object.assign(form, emptyChangeEmailForm())
     toast.success('Email address changed. Your other sessions have been signed out.')
+    noteAccountChange('email')
     await router.push('/profile')
   } catch (e) {
     submitError.value = e
-    if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
+    errors.value = serverFieldErrors(e, 'newEmail')
+    void focusFirstInvalid()
   } finally {
     saving.value = false
   }
@@ -50,14 +60,11 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-xl">
     <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
-    <PageHeader
-      title="Change email"
-      description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in."
-    />
+    <PageHeader title="Change email" description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in." />
 
     <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
       <div class="card-body space-y-4">
-        <ProblemAlert v-if="submitError" :error="submitError" title="Could not change the email address" />
+        <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the email address" />
         <div v-if="auth.user" class="rounded-lg bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/40">
           <p class="term">Current address</p>
           <p class="mt-0.5 font-medium break-all text-slate-900 dark:text-white">{{ auth.user.email }}</p>
@@ -65,12 +72,23 @@ async function submit(): Promise<void> {
         <FormField v-slot="{ attrs }" label="New email" :error="fieldError(errors, 'newEmail')" required>
           <input v-bind="attrs" v-model="form.newEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="email" inputmode="email" />
         </FormField>
-        <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" required>
-          <input v-bind="attrs" v-model="form.confirmEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" inputmode="email" />
-        </FormField>
+        <div>
+          <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" required>
+            <input v-bind="attrs" v-model="form.confirmEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" inputmode="email" />
+          </FormField>
+          <div aria-live="polite">
+            <p v-if="confirmed && !fieldError(errors, 'confirmEmail')" class="field-hint flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+              <AppIcon name="check" class="size-3.5" /> Matches the new address.
+            </p>
+          </div>
+        </div>
         <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" hint="Confirms it is you making the change." required>
           <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
         </FormField>
+        <p class="flex gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:bg-slate-800/40 dark:text-slate-300">
+          <AppIcon name="info" class="size-4 shrink-0" />
+          Sign in with the new address from now on. Your password stays the same.
+        </p>
       </div>
       <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         <RouterLink to="/profile" class="btn btn-secondary">Cancel</RouterLink>
