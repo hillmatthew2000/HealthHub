@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { Observation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { formatDateTime, isAbnormal, observationPatientId, observationTitle, observationValue, shortId, titleCase, userName } from '@/lib/format'
+import { isAbnormal, observationPatientId, observationTitle, observationValue, shortId, titleCase, userName } from '@/lib/format'
 import { HEALTH_LABELS, useHealth } from '@/lib/health'
 import { usePatientNames } from '@/lib/patientNames'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
@@ -11,6 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ObservationStatus from '@/components/ObservationStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
 const auth = useAuthStore()
@@ -265,7 +266,7 @@ onBeforeUnmount(health.stop)
                   <p class="truncate font-medium text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
                   <p class="text-muted truncate text-xs">
                     {{ patientNames.nameOf(observationPatientId(o)) ?? `Patient ${shortId(observationPatientId(o))}` }}
-                    · {{ formatDateTime(o.effectiveDateTime) }}
+                    · <RelativeTime :value="o.effectiveDateTime" />
                   </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -316,7 +317,7 @@ onBeforeUnmount(health.stop)
               </div>
               <div v-for="(v, k) in health.result.value?.checks ?? {}" :key="k" class="flex items-center justify-between gap-3">
                 <dt class="text-muted pl-6">{{ titleCase(String(k)) }}</dt>
-                <dd class="font-medium text-slate-800 dark:text-slate-200">{{ titleCase(String(v)) }}</dd>
+                <dd class="font-medium text-slate-800 dark:text-slate-200">{{ String(v).toLowerCase() === 'ok' ? 'OK' : titleCase(String(v)) }}</dd>
               </div>
               <div v-if="health.result.value?.version" class="flex items-center justify-between gap-3">
                 <dt class="text-muted pl-6">Version</dt>

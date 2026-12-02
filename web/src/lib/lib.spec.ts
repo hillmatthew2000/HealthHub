@@ -7,7 +7,7 @@ import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm
 import { emptyObservationForm, formToObservationInput, observationToForm, validateObservationForm } from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
-import { isAbnormal, observationValue, patientName } from './format'
+import { formatRelative, isAbnormal, observationValue, patientName } from './format'
 
 describe('permissions mirror internal/auth/roles.go', () => {
   it.each([
@@ -253,5 +253,27 @@ describe('change email form', () => {
       currentPassword: 'correct horse battery',
       newEmail: 'Nora.New@Example.org',
     })
+  })
+})
+
+describe('formatRelative', () => {
+  const now = new Date('2026-12-01T12:00:00Z')
+
+  it.each([
+    ['2026-12-01T11:59:30Z', 'just now'],
+    ['2026-12-01T11:55:00Z', '5 minutes ago'],
+    ['2026-12-01T10:00:00Z', '2 hours ago'],
+    ['2026-11-30T12:00:00Z', 'yesterday'],
+    ['2026-11-24T12:00:00Z', 'last week'],
+    ['2026-09-01T12:00:00Z', '3 months ago'],
+    ['2024-12-01T12:00:00Z', '2 years ago'],
+    ['2026-12-01T15:00:00Z', 'in 3 hours'],
+  ])('%s is %s', (value, expected) => {
+    expect(formatRelative(value, now)).toBe(expected)
+  })
+
+  it('handles missing and invalid values', () => {
+    expect(formatRelative(undefined, now)).toBe('')
+    expect(formatRelative('not a date', now)).toBe('not a date')
   })
 })

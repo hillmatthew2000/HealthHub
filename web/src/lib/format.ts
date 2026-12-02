@@ -97,3 +97,28 @@ export function shortId(id: string | undefined): string {
 export function titleCase(s: string): string {
   return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
 }
+
+const relativeFmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const relativeSteps: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['second', 60],
+  ['minute', 60],
+  ['hour', 24],
+  ['day', 7],
+  ['week', 4.35],
+  ['month', 12],
+  ['year', Infinity],
+]
+
+/** A short relative time such as "2 hours ago", "yesterday" or "in 3 days". */
+export function formatRelative(value: string | Date | undefined, now: Date | number = Date.now()): string {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return typeof value === 'string' ? value : ''
+  let amount = (d.getTime() - Number(now)) / 1000
+  if (Math.abs(amount) < 45) return 'just now'
+  for (const [unit, size] of relativeSteps) {
+    if (Math.abs(amount) < size) return relativeFmt.format(Math.round(amount), unit)
+    amount /= size
+  }
+  return formatDateTime(d.toISOString())
+}
