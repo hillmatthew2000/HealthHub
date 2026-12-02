@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { userName } from '@/lib/format'
 import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -41,13 +42,14 @@ const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user
 /** A new address worth warning about: changed and well formed. */
 const pendingEmail = computed(() => emailChanged.value && !emailProblem(email.value))
 
-// A corrected address stops reading as wrong before the next save.
-watch(email, () => {
-  if (!errors.value.email) return
-  const next = { ...errors.value }
-  delete next.email
-  errors.value = next
-})
+/** The address is checked only when it changed: the stored one is the API's to judge. */
+function validate(): Errors {
+  const p = emailChanged.value ? emailProblem(email.value) : undefined
+  return p ? { email: p } : {}
+}
+// Checked as the user leaves the field, and on save. A corrected address
+// stops reading as wrong at once.
+const checks = useFieldValidation(validate, errors)
 const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
@@ -79,11 +81,8 @@ async function save(): Promise<void> {
   const body: UpdateUserRequest = {}
   if (!sameRoles(roles.value, user.value.roles)) body.roles = roles.value
   if (active.value !== user.value.active) body.active = active.value
-  if (emailChanged.value) {
-    const p = emailProblem(email.value)
-    if (p) errors.value = { email: p }
-    else body.email = email.value.trim()
-  }
+  errors.value = validate()
+  if (emailChanged.value && !errors.value.email) body.email = email.value.trim()
   if (hasErrors(errors.value)) {
     await focusFirstInvalid()
     return
@@ -131,9 +130,10 @@ async function save(): Promise<void> {
         </template>
       </PageHeader>
 
-      <form class="card" novalidate :aria-busy="saving" @submit.prevent="save">
+      <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="save">
         <div class="card-body space-y-5">
           <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not update the user" />
+          <p class="text-muted text-sm">Fields marked * are required.</p>
           <div
             v-if="isSelf"
             class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -150,7 +150,7 @@ async function save(): Promise<void> {
             <FormField
               v-slot="{ attrs }"
               label="Email"
-              :error="fieldError(errors, 'email')"
+              :error="fieldError(errors, 'email')" field="email"
               :hint="isSelf || pendingEmail ? undefined : 'Changing the address signs the user out of every session.'"
               required
             >
@@ -172,7 +172,7 @@ async function save(): Promise<void> {
             </div>
           </div>
 
-          <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
+          <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" field="roles" />
 
           <label class="choice">
             <input id="user-active" v-model="active" type="checkbox" class="checkbox mt-0.5" />

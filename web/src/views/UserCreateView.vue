@@ -6,6 +6,7 @@ import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
 import type { Role } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { type Errors, charLength, fieldError, hasErrors, isEmail, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -42,6 +43,7 @@ function validate(): Errors {
 }
 
 const err = (f: string) => fieldError(errors.value, f)
+const checks = useFieldValidation(validate, errors, { dependents: { password: ['confirm'] } })
 /** The form's names for the API's fields, for the error summary. */
 const LABELS = { email: 'Email', firstName: 'First name', lastName: 'Last name', password: 'Initial password', roles: 'Roles' }
 
@@ -78,29 +80,29 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-3xl">
     <RouterLink to="/users" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Users</RouterLink>
-    <PageHeader title="New user" description="Create a staff account. The user should change this password after first sign in." />
+    <PageHeader title="New user" description="Create a staff account. The user should change this password after first sign in. Fields marked * are required." />
 
-    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-5">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not create the user" />
         <div class="grid gap-4 sm:grid-cols-2">
-          <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" required>
+          <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" field="firstName" required>
             <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Last name" :error="err('lastName')" required>
+          <FormField v-slot="{ attrs }" label="Last name" :error="err('lastName')" field="lastName" required>
             <input v-bind="attrs" v-model="form.lastName" class="input" maxlength="100" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Email" :error="err('email')" hint="The user signs in with this address." class="sm:col-span-2" required>
+          <FormField v-slot="{ attrs }" label="Email" :error="err('email')" field="email" hint="The user signs in with this address." class="sm:col-span-2" required>
             <input v-bind="attrs" v-model="form.email" type="email" class="input" maxlength="254" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Initial password" :error="err('password')" :hint="`${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`" required>
+          <FormField v-slot="{ attrs }" label="Initial password" :error="err('password')" field="password" :hint="`${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`" required>
             <PasswordInput v-bind="attrs" v-model="form.password" autocomplete="new-password" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Confirm password" :error="err('confirm')" required>
+          <FormField v-slot="{ attrs }" label="Confirm password" :error="err('confirm')" field="confirm" required>
             <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
           </FormField>
         </div>
-        <RolePicker v-model="form.roles" :error="err('roles')" />
+        <RolePicker v-model="form.roles" :error="err('roles')" field="roles" />
         <p
           v-if="form.roles.length === 0"
           class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -110,7 +112,7 @@ async function submit(): Promise<void> {
         </p>
       </div>
       <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-        <RouterLink to="/users" class="btn btn-secondary">Cancel</RouterLink>
+        <RouterLink to="/users" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
         <button type="submit" class="btn btn-primary" :disabled="saving">
           <Spinner v-if="saving" />
           {{ saving ? 'Creating...' : 'Create user' }}

@@ -89,6 +89,10 @@
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors
       disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2;
   }
+  /* A link styled as a button, such as Cancel, held while its form saves. */
+  .btn[aria-disabled='true'] {
+    @apply pointer-events-none opacity-60;
+  }
   .btn-primary {
     @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:hover:bg-brand-600;
   }

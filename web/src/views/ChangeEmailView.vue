@@ -6,7 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { noteAccountChange } from '@/lib/accountChange'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from '@/lib/emailForm'
-import { clearErrorsOnEdit, focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -23,7 +24,8 @@ const form = reactive(emptyChangeEmailForm())
 const errors = ref<Errors>({})
 const submitError = ref<unknown>(null)
 const saving = ref(false)
-clearErrorsOnEdit(form, errors)
+// Fields are checked as the user leaves them, and all of them on save.
+const checks = useFieldValidation(() => validateChangeEmailForm(form, auth.user?.email), errors, { dependents: { newEmail: ['confirmEmail'] } })
 
 /** The form's names for the API's fields, for the error summary. */
 const LABELS = { currentPassword: 'Current password', newEmail: 'New email' }
@@ -60,20 +62,20 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-xl">
     <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
-    <PageHeader title="Change email" description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in." />
+    <PageHeader title="Change email" description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in. Fields marked * are required." />
 
-    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-4">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the email address" />
         <div v-if="auth.user" class="rounded-lg bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/40">
           <p class="term">Current address</p>
           <p class="mt-0.5 font-medium break-all text-slate-900 dark:text-white">{{ auth.user.email }}</p>
         </div>
-        <FormField v-slot="{ attrs }" label="New email" :error="fieldError(errors, 'newEmail')" required>
+        <FormField v-slot="{ attrs }" label="New email" :error="fieldError(errors, 'newEmail')" field="newEmail" required>
           <input v-bind="attrs" v-model="form.newEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="email" inputmode="email" />
         </FormField>
         <div>
-          <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" required>
+          <FormField v-slot="{ attrs }" label="Confirm new email" :error="fieldError(errors, 'confirmEmail')" field="confirmEmail" required>
             <input v-bind="attrs" v-model="form.confirmEmail" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" inputmode="email" />
           </FormField>
           <div aria-live="polite">
@@ -82,7 +84,7 @@ async function submit(): Promise<void> {
             </p>
           </div>
         </div>
-        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" hint="Confirms it is you making the change." required>
+        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" field="currentPassword" hint="Confirms it is you making the change." required>
           <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
         </FormField>
         <p class="flex gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:bg-slate-800/40 dark:text-slate-300">
@@ -91,7 +93,7 @@ async function submit(): Promise<void> {
         </p>
       </div>
       <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-        <RouterLink to="/profile" class="btn btn-secondary">Cancel</RouterLink>
+        <RouterLink to="/profile" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
         <button type="submit" class="btn btn-primary" :disabled="saving">
           <Spinner v-if="saving" />
           {{ saving ? 'Saving...' : 'Change email' }}

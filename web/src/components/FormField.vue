@@ -3,8 +3,9 @@ import { computed, useId } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 // Labels a control and wires up its hint and error for assistive tech. The
-// default slot receives the attributes to bind onto the control.
-const props = defineProps<{ label: string; error?: string; hint?: string; required?: boolean; id?: string }>()
+// default slot receives the attributes to bind onto the control. Pass field,
+// the key of its error, for useFieldValidation to check it on leaving.
+const props = defineProps<{ label: string; error?: string; hint?: string; required?: boolean; id?: string; field?: string }>()
 
 const autoId = useId()
 const controlId = computed(() => props.id ?? `f-${autoId}`)
@@ -20,7 +21,7 @@ const attrs = computed(() => ({
 </script>
 
 <template>
-  <div>
+  <div :data-field="field">
     <label :for="controlId" class="label">
       {{ label }}<span v-if="required" class="text-red-600 dark:text-red-400" aria-hidden="true"> *</span>
     </label>

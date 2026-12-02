@@ -5,7 +5,8 @@ import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { noteAccountChange } from '@/lib/accountChange'
-import { clearErrorsOnEdit, focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { type Errors, byteLength, charLength, fieldError, hasErrors, passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
@@ -22,7 +23,6 @@ const form = reactive({ currentPassword: '', newPassword: '', confirm: '' })
 const errors = ref<Errors>({})
 const submitError = ref<unknown>(null)
 const saving = ref(false)
-clearErrorsOnEdit(form, errors)
 
 /** The form's names for the API's fields, for the error summary. */
 const LABELS = { currentPassword: 'Current password', newPassword: 'New password' }
@@ -49,6 +49,8 @@ function validate(): Errors {
   if (!p && form.confirm !== form.newPassword) e.confirm = 'does not match the new password'
   return e
 }
+// Fields are checked as the user leaves them, and all of them on save.
+const checks = useFieldValidation(validate, errors, { dependents: { newPassword: ['confirm'], currentPassword: ['newPassword'] } })
 
 async function submit(): Promise<void> {
   submitError.value = null
@@ -79,19 +81,19 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-xl">
     <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
-    <PageHeader title="Change password" :description="`Choose a new password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A long passphrase works well.`" />
+    <PageHeader title="Change password" :description="`Choose a new password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A long passphrase works well. Fields marked * are required.`" />
 
-    <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-4">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the password" />
-        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" hint="Confirms it is you making the change." required>
+        <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" field="currentPassword" hint="Confirms it is you making the change." required>
           <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
         </FormField>
         <div>
           <FormField
             v-slot="{ attrs }"
             label="New password"
-            :error="fieldError(errors, 'newPassword')"
+            :error="fieldError(errors, 'newPassword')" field="newPassword"
             :hint="`${length} of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters${byteLength(form.newPassword) > length ? `, ${byteLength(form.newPassword)} bytes` : ''}.`"
             required
           >
@@ -105,7 +107,7 @@ async function submit(): Promise<void> {
           </div>
         </div>
         <div>
-          <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" required>
+          <FormField v-slot="{ attrs }" label="Confirm new password" :error="fieldError(errors, 'confirm')" field="confirm" required>
             <PasswordInput v-bind="attrs" v-model="form.confirm" autocomplete="new-password" />
           </FormField>
           <div aria-live="polite">
@@ -120,7 +122,7 @@ async function submit(): Promise<void> {
         </p>
       </div>
       <div class="form-actions border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-        <RouterLink to="/profile" class="btn btn-secondary">Cancel</RouterLink>
+        <RouterLink to="/profile" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
         <button type="submit" class="btn btn-primary" :disabled="saving">
           <Spinner v-if="saving" />
           {{ saving ? 'Saving...' : 'Change password' }}
