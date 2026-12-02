@@ -13,6 +13,7 @@ import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RoleBadges from '@/components/RoleBadges.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -31,6 +32,7 @@ async function load(): Promise<void> {
     page.value = await api.users.list({ page: pageNo.value, limit: limit.value })
   } catch (err) {
     error.value = err
+    page.value = null
   } finally {
     loading.value = false
   }
@@ -53,66 +55,74 @@ watch(() => route.query, () => void load(), { immediate: true })
       </template>
     </PageHeader>
 
-    <ProblemAlert v-if="error" :error="error" class="mb-4" />
-
-    <div class="card overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="table-base" :aria-busy="loading">
-          <caption class="sr-only">Users</caption>
-          <thead>
-            <tr>
-              <th scope="col">User</th>
-              <th scope="col">Roles</th>
-              <th scope="col">Status</th>
-              <th scope="col" class="hidden md:table-cell">Last sign in</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-if="loading && !page">
-              <tr v-for="i in 4" :key="i">
-                <td colspan="5"><div class="h-4 animate-pulse rounded bg-slate-200 dark:bg-slate-800" /></td>
+    <div class="table-card">
+      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <template v-else>
+        <div class="table-scroll">
+          <table :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
+            <caption class="sr-only">Users</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="w-[34%]">User</th>
+                <th scope="col">Roles</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="hidden md:table-cell">Last sign in</th>
+                <th scope="col" class="w-px"><span class="sr-only">Actions</span></th>
               </tr>
-            </template>
-            <tr v-for="u in page?.data ?? []" :key="u.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-              <td>
-                <div class="flex items-center gap-3">
-                  <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300" aria-hidden="true">
-                    {{ initials(userName(u)) }}
-                  </span>
-                  <div class="min-w-0">
-                    <p class="truncate font-medium text-slate-900 dark:text-white">
-                      {{ userName(u) }}
-                      <span v-if="u.id === auth.user?.id" class="ml-1 text-xs font-normal text-slate-400">(you)</span>
-                    </p>
-                    <p class="truncate text-xs text-slate-500">{{ u.email }}</p>
+            </thead>
+            <tbody>
+              <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', 'hidden md:table-cell', '']" />
+              <tr v-for="u in page?.data ?? []" :key="u.id" class="row-hover">
+                <td class="cell-primary">
+                  <div class="flex items-center gap-3">
+                    <span
+                      class="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      aria-hidden="true"
+                    >
+                      {{ initials(userName(u)) }}
+                    </span>
+                    <div class="min-w-0">
+                      <p class="truncate font-medium text-slate-900 dark:text-white">
+                        {{ userName(u) }}
+                        <span v-if="u.id === auth.user?.id" class="text-muted ml-1 text-xs font-normal">(you)</span>
+                      </p>
+                      <p class="text-muted truncate text-xs">{{ u.email }}</p>
+                    </div>
                   </div>
-                </div>
-              </td>
-              <td><RoleBadges :roles="u.roles" /></td>
-              <td>
-                <StatusBadge :tone="u.active ? 'success' : 'neutral'" dot>{{ u.active ? 'Active' : 'Deactivated' }}</StatusBadge>
-              </td>
-              <td class="hidden whitespace-nowrap md:table-cell">{{ u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never' }}</td>
-              <td class="text-right">
-                <RouterLink v-if="auth.can('users', 'update')" :to="`/users/${u.id}`" class="btn btn-ghost btn-sm" :aria-label="`Edit ${userName(u)}`">
-                  <AppIcon name="pencil" class="size-4" /> Edit
-                </RouterLink>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <EmptyState v-if="page && page.data.length === 0" title="No users" icon="users" />
-      <PaginationBar
-        v-if="page && page.total > 0"
-        :page="page.page"
-        :limit="page.limit"
-        :total="page.total"
-        :total-pages="page.totalPages"
-        @update:page="(p) => go(p)"
-        @update:limit="(l) => go(1, l)"
-      />
+                </td>
+                <td data-label="Roles"><RoleBadges :roles="u.roles" class="justify-end md:justify-start" /></td>
+                <td data-label="Status">
+                  <StatusBadge :tone="u.active ? 'success' : 'neutral'" dot>{{ u.active ? 'Active' : 'Deactivated' }}</StatusBadge>
+                </td>
+                <td class="hidden whitespace-nowrap tabular-nums md:table-cell" data-label="Last sign in">
+                  <template v-if="u.lastLoginAt">{{ formatDateTime(u.lastLoginAt) }}</template>
+                  <span v-else class="text-muted">Never</span>
+                </td>
+                <td class="cell-actions text-right">
+                  <RouterLink v-if="auth.can('users', 'update')" :to="`/users/${u.id}`" class="btn btn-secondary btn-sm" :aria-label="`Edit ${userName(u)}`">
+                    <AppIcon name="pencil" class="size-4" /> Edit
+                  </RouterLink>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <EmptyState v-if="page && page.data.length === 0" title="No users" icon="users">
+          Staff accounts appear here once they are created.
+          <template v-if="auth.can('users', 'create')" #actions>
+            <RouterLink to="/users/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New user</RouterLink>
+          </template>
+        </EmptyState>
+        <PaginationBar
+          v-if="page && page.total > 0"
+          :page="page.page"
+          :limit="page.limit"
+          :total="page.total"
+          :total-pages="page.totalPages"
+          @update:page="(p) => go(p)"
+          @update:limit="(l) => go(1, l)"
+        />
+      </template>
     </div>
   </div>
 </template>
