@@ -3,7 +3,7 @@ import { defineComponent, h, ref } from 'vue'
 import { RouterView } from 'vue-router'
 import { api } from '@/api'
 import type { AuthResponse } from '@/api/types'
-import { IDLE_LIMIT_MS, useAuthStore } from '@/stores/auth'
+import { IDLE_LIMIT_MS, SESSION_KEY, useAuthStore } from '@/stores/auth'
 import { formatCountdown } from '@/lib/sessionExpiry'
 import { leavePromptOpen, resetUnsavedChanges, resolveLeave, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
@@ -147,6 +147,22 @@ describe('session expiry warning', () => {
     await flush()
     expect(useAuthStore().token).toBeNull()
     expect(useAuthStore().logoutReason).toBe('manual')
+  })
+
+  it('opens straight away when the page loads in the last two minutes', async () => {
+    mounted!.unmount()
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: 't1', expiresAt: Date.now() + 90_000, user }))
+    const Shell = {
+      setup() {
+        useAuthStore().restore()
+        return () => h(SessionExpiryDialog)
+      },
+    }
+    mounted = await mount(Shell)
+    await flush()
+    expect(dialog().open).toBe(true)
+    expect(dialog().textContent).toContain('1:30')
+    expect(document.title).toBe('Signing out soon · Patients · HealthHub')
   })
 
   it('closes when the session runs out, which signs out for inactivity', async () => {

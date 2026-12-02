@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatCountdown, useSessionExpiry } from '@/lib/sessionExpiry'
 import { confirmDiscard, hasUnsavedChanges } from '@/lib/unsavedChanges'
@@ -42,23 +42,22 @@ function markTitle(on: boolean): void {
   document.title = on ? TITLE_PREFIX + base : base
 }
 
-watch(
-  open,
-  (isOpen) => {
-    const d = dialog.value
-    markTitle(isOpen)
-    if (!d) return
-    if (isOpen && !d.open) {
-      error.value = null
-      const minutes = Math.ceil(secondsLeft.value / 60)
-      spokenAtOpen.value = secondsLeft.value > 60 ? `about ${minutes} minutes` : `${secondsLeft.value} seconds`
-      d.showModal()
-    }
-    if (!isOpen && d.open) d.close()
-  },
-  { flush: 'post', immediate: true },
-)
+function sync(isOpen: boolean): void {
+  const d = dialog.value
+  if (!d) return
+  markTitle(isOpen)
+  if (isOpen && !d.open) {
+    error.value = null
+    const minutes = Math.ceil(secondsLeft.value / 60)
+    spokenAtOpen.value = secondsLeft.value > 60 ? `about ${minutes} minutes` : `${secondsLeft.value} seconds`
+    d.showModal()
+  }
+  if (!isOpen && d.open) d.close()
+}
 
+watch(open, sync, { flush: 'post' })
+// The page may load with the session already in its last two minutes.
+onMounted(() => sync(open.value))
 onBeforeUnmount(() => markTitle(false))
 
 async function stay(): Promise<void> {
