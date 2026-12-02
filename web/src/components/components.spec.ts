@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h, reactive } from 'vue'
+import { h, reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '@/api'
 import { resetHealth, useHealth } from '@/lib/health'
@@ -325,5 +325,44 @@ describe('AppLayout mobile menu', () => {
     const signOut = byText(mounted.el, 'button', 'Sign out')
     expect(signOut).toBeDefined()
     expect(signOut!.querySelector('.sr-only')?.textContent).toBe('Sign out')
+  })
+})
+
+describe('AppLayout focus after navigation', () => {
+  beforeEach(() => {
+    vi.spyOn(api.health, 'ready').mockResolvedValue({ ok: true, status: 'ready' })
+  })
+
+  // A record page that draws its heading only once its record has loaded.
+  const loaded = ref(false)
+  const Record = { render: () => (loaded.value ? h('h1', { id: 'page-title', tabindex: -1 }, 'Jane Doe') : h('div', 'Loading')) }
+  const routes = [
+    { path: '/', component: { render: () => h('h1', { id: 'page-title', tabindex: -1 }, 'Home') } },
+    { path: '/record', component: Record },
+  ]
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  it('focuses the heading of a record page once it loads, so screen readers announce it', async () => {
+    loaded.value = false
+    mounted = await mount(AppLayout, {}, {}, routes)
+    await mounted.router.push('/record')
+    await wait(250)
+    expect(document.activeElement).toBe(document.body)
+    loaded.value = true
+    await wait(250)
+    expect(document.activeElement?.id).toBe('page-title')
+    expect(document.activeElement?.textContent).toBe('Jane Doe')
+  })
+
+  it('leaves focus alone if the user moves it while the record loads', async () => {
+    loaded.value = false
+    mounted = await mount(AppLayout, {}, {}, routes)
+    await mounted.router.push('/record')
+    await wait(150)
+    const menu = mounted.el.querySelector<HTMLButtonElement>('button[aria-controls="sidebar"]')!
+    menu.focus()
+    loaded.value = true
+    await wait(250)
+    expect(document.activeElement).toBe(menu)
   })
 })

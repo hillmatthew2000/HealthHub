@@ -55,13 +55,31 @@ const displayName = computed(() => userName(auth.user ?? undefined))
 const roleText = computed(() => auth.roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') || 'No roles assigned')
 
 // Move focus to the page heading after navigation so screen readers announce
-// the new page, and close the mobile menu.
+// the new page, and close the mobile menu. Record pages draw their heading
+// only once the record loads, so keep looking for a while, but only while
+// focus stays where the navigation left it: never take it back from
+// somewhere the user has since moved it.
+const TITLE_WAIT_MS = 10_000
+const TITLE_POLL_MS = 100
+
+function focusTitle(path: string, left: Element | null, waited: number): void {
+  if (route.fullPath !== path) return
+  const active = document.activeElement
+  if (waited > 0 && active !== left && active !== document.body) return
+  const title = document.getElementById('page-title')
+  if (title) {
+    title.focus({ preventScroll: true })
+    return
+  }
+  if (waited < TITLE_WAIT_MS) setTimeout(() => focusTitle(path, left, waited + TITLE_POLL_MS), TITLE_POLL_MS)
+}
+
 watch(
   () => route.fullPath,
-  async () => {
+  async (path) => {
     mobileOpen.value = false
     await nextTick()
-    setTimeout(() => document.getElementById('page-title')?.focus({ preventScroll: true }), 50)
+    setTimeout(() => focusTitle(path, document.activeElement, 0), 50)
   },
 )
 
