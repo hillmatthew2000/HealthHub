@@ -247,7 +247,10 @@ describe('ObservationSummary', () => {
     expect(rows[0]).toContain('Abnormal')
     expect(rows[0]).toContain('Up to 130 mm[Hg]')
     expect(rows[1]).toContain('No value: Not performed')
-    expect(mounted.el.textContent).toContain('No value recorded')
+    // The result points to the components rather than saying nothing was recorded.
+    expect(mounted.el.textContent).toContain('Recorded in 2 components, listed below')
+    expect(mounted.el.textContent).not.toContain('No value recorded')
+    expect(mounted.el.textContent).not.toContain('None recorded')
     expect(mounted.el.textContent).not.toContain('Also recorded')
   })
 })

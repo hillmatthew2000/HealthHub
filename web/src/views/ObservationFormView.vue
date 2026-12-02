@@ -359,12 +359,13 @@ const backTo = computed(() =>
       >
         <dl class="space-y-5 text-sm">
           <div v-if="keptRanges.length">
-            <dt class="term">Reference range</dt>
+            <dt :class="keptComponents.length ? 'term' : 'sr-only'">Reference range</dt>
             <dd class="mt-1"><ReferenceRanges :ranges="keptRanges" /></dd>
           </div>
           <div v-if="keptComponents.length">
-            <dt class="term">Components</dt>
-            <dd class="mt-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+            <dt :class="keptRanges.length ? 'term' : 'sr-only'">Components</dt>
+            <!-- overflow-clip, not hidden, so the sticky table header still sticks to the page. -->
+            <dd :class="['overflow-clip rounded-lg border border-slate-200 dark:border-slate-800', keptRanges.length ? 'mt-2' : '']">
               <ObservationComponents :components="keptComponents" />
             </dd>
           </div>

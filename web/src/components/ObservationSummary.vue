@@ -88,6 +88,9 @@ const otherElements = computed(() =>
             <p v-if="value" class="font-mono text-3xl font-semibold tracking-tight break-all text-slate-900 tabular-nums dark:text-white">
               {{ value }}
             </p>
+            <p v-else-if="components.length && !absentReason" class="text-lg text-slate-700 dark:text-slate-200">
+              Recorded in {{ components.length }} {{ components.length === 1 ? 'component' : 'components' }}, listed below
+            </p>
             <p v-else class="text-muted text-lg">{{ absentReason ? `No value: ${absentReason}` : 'No value recorded' }}</p>
             <StatusBadge v-if="isAbnormal(o)" tone="danger">Abnormal</StatusBadge>
           </div>
@@ -106,7 +109,7 @@ const otherElements = computed(() =>
                 <span v-else class="text-muted">None</span>
               </dd>
             </div>
-            <div>
+            <div v-if="o.referenceRange?.length || !components.length">
               <dt class="term">Reference range</dt>
               <dd class="mt-1"><ReferenceRanges :ranges="o.referenceRange" /></dd>
             </div>
