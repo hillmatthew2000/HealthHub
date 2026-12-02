@@ -71,3 +71,26 @@ few results, and exact phone and birth date filtering.
 - `patient-print`: the patient record as it prints, now with exact times.
 - `session-warning`: the warning two minutes before the session ends, on a
   form with unsaved changes.
+
+## Round 4
+
+`round-4/` holds after shots for the pages the fourth round changed, taken
+the same way against the same kind of mock API (invented records only). The
+mock added an inactive patient, Anna van der Berg, and matches family names
+the way the API does: not case sensitive, with runs of spaces collapsed.
+
+- `picker-family-offer`: the patient picker offering two searches of every
+  patient for "van der Berg": the whole text as one family name, and the
+  last word alone for a given name followed by a family name.
+- `picker-family-result`: the result of the first search, a patient not in
+  the preloaded list, with the other search still on offer.
+- `observation-edit-ranges`: the edit form's reference range editor, two
+  ranges with who each applies to kept as recorded.
+- `observation-edit-range-added`: a second range added, starting in the
+  result's unit.
+- `observation-edit-range-error`: a low limit of 0 refused before saving,
+  because the API drops a zero value.
+- `observation-edit-components`: the component editor for a blood pressure
+  panel, with each component's own reference range kept.
+- `patient-edit-contacts`: contact rows on the patient form, with the
+  remove button labelled on phones.
