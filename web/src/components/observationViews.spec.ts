@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import { api } from '@/api'
+import type { Observation, Patient } from '@/api/types'
+import { byText, flush, mount, type Mounted } from '@/test/mount'
+import ObservationSummary from './ObservationSummary.vue'
+import ObservationTable from './ObservationTable.vue'
+import PatientPicker from './PatientPicker.vue'
+import RelativeTime from './RelativeTime.vue'
+
+let mounted: Mounted | undefined
+
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  vi.useRealTimers()
+})
+
+function patient(id: string, given: string, family: string, birthDate?: string, active = true): Patient {
+  return { id, active, name: [{ given: [given], family }], gender: 'unknown', birthDate, createdAt: '', updatedAt: '' }
+}
+
+const ID1 = '11111111-1111-4111-8111-111111111111'
+const ID2 = '22222222-2222-4222-8222-222222222222'
+const ID3 = '33333333-3333-4333-8333-333333333333'
+const patients = [patient(ID1, 'Jane', 'Doe', '1984-03-12'), patient(ID2, 'John', 'Smith', '1971-11-02')]
+
+function key(el: HTMLElement, k: string): void {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+}
+
+async function type(input: HTMLInputElement, text: string): Promise<void> {
+  input.value = text
+  input.dispatchEvent(new Event('input'))
+  await flush()
+}
+
+describe('PatientPicker', () => {
+  async function setup(modelValue = '') {
+    const props = reactive({
+      modelValue,
+      patients,
+      'onUpdate:modelValue': vi.fn((id: string) => (props.modelValue = id)),
+    })
+    mounted = await mount(PatientPicker, props)
+    const input = mounted.el.querySelector<HTMLInputElement>('input[role="combobox"]')!
+    const listbox = mounted.el.querySelector<HTMLElement>('[role="listbox"]')!
+    const options = () => [...listbox.querySelectorAll<HTMLElement>('[role="option"]')]
+    return { props, input, listbox, options }
+  }
+
+  it('is a labelled-by-id combobox wired to its listbox', async () => {
+    const { input, listbox } = await setup()
+    expect(input.getAttribute('aria-controls')).toBe(listbox.id)
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+    expect(input.getAttribute('aria-autocomplete')).toBe('list')
+  })
+
+  it('filters by name and birth date as you type and picks with the keyboard', async () => {
+    const { props, input, options } = await setup()
+    await type(input, 'smi')
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    expect(options().map((o) => o.textContent)).toEqual([
+      expect.stringContaining('John Smith'),
+      expect.stringContaining('Search all patients with the family name "smi"'),
+    ])
+
+    await type(input, '1984')
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Jane Doe')])
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0]!.id)
+
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID1)
+    expect(input.value).toBe('Jane Doe')
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('shows the current choice and marks it selected', async () => {
+    const { input, options } = await setup(ID2)
+    expect(input.value).toBe('John Smith')
+    key(input, 'ArrowDown')
+    await flush()
+    const selected = options().filter((o) => o.getAttribute('aria-selected') === 'true')
+    expect(selected.map((o) => o.textContent)).toEqual([expect.stringContaining('John Smith')])
+  })
+
+  it('puts the choice back on Escape after an abandoned edit', async () => {
+    const { input } = await setup(ID2)
+    await type(input, 'zzz')
+    key(input, 'Escape')
+    await flush()
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+    key(input, 'Escape')
+    await flush()
+    expect(input.value).toBe('John Smith')
+  })
+
+  it('searches every patient by exact family name only when asked', async () => {
+    const list = vi.spyOn(api.patients, 'list').mockResolvedValue({
+      data: [patient(ID3, 'Alex', 'Example', undefined, false)],
+      page: 1,
+      limit: 50,
+      total: 1,
+      totalPages: 1,
+    })
+    const { props, input, options } = await setup()
+    await type(input, 'Example')
+    expect(list).not.toHaveBeenCalled()
+    const lookup = options()[options().length - 1]!
+    expect(lookup.textContent).toContain('Search all patients with the family name "Example"')
+
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenCalledWith({ family: 'Example', limit: 50 })
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Alex Example')])
+    expect(options()[0]!.textContent).toContain('Inactive')
+
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID3)
+  })
+
+  it('clears the choice', async () => {
+    const { props, input } = await setup(ID1)
+    mounted!.el.querySelector<HTMLButtonElement>('[aria-label="Clear patient"]')!.click()
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith('')
+    expect(input.value).toBe('')
+  })
+})
+
+const observation: Observation = {
+  id: '44444444-4444-4444-8444-444444444444',
+  status: 'final',
+  category: [{ coding: [{ code: 'vital-signs', display: 'Vital Signs' }] }],
+  code: { coding: [{ system: 'http://loinc.org', code: '8480-6', display: 'Systolic blood pressure' }] },
+  subject: { reference: `Patient/${ID1}` },
+  effectiveDateTime: '2026-11-30T10:00:00Z',
+  valueQuantity: { value: 148, unit: 'mm[Hg]' },
+  interpretation: [{ coding: [{ code: 'H', display: 'High' }] }],
+  note: [{ text: 'Taken after exercise.' }],
+  referenceRange: [{ high: { value: 130 } }],
+  createdAt: '2026-11-30T10:05:00Z',
+  updatedAt: '2026-11-30T10:05:00Z',
+}
+
+describe('ObservationSummary', () => {
+  it('shows the result, coding, notes and patient without any form controls', async () => {
+    mounted = await mount(ObservationSummary, { observation, patientName: 'Jane Doe', canOpenPatient: true })
+    const text = mounted.el.textContent!.replace(/\s+/g, ' ')
+    expect(text).toContain('148 mm[Hg]')
+    expect(text).toContain('Abnormal')
+    expect(text).toContain('High')
+    expect(text).toContain('Vital Signs')
+    expect(text).toContain('8480-6')
+    expect(text).toContain('Taken after exercise.')
+    expect(text).toContain('Reference Range')
+    expect(mounted.el.querySelector('input, select, textarea, fieldset')).toBeNull()
+    expect(byText(mounted.el, 'a', 'Jane Doe')?.getAttribute('href')).toBe(`/patients/${ID1}`)
+  })
+
+  it('does not link to the patient for viewers who cannot open it', async () => {
+    mounted = await mount(ObservationSummary, { observation, canOpenPatient: false })
+    expect(mounted.el.querySelector(`a[href="/patients/${ID1}"]`)).toBeNull()
+    expect(mounted.el.textContent).toContain('Patient 11111111')
+  })
+})
+
+describe('ObservationTable', () => {
+  it('keeps table roles so stacked rows still read as a table', async () => {
+    mounted = await mount(ObservationTable, { observations: [observation], showPatient: true })
+    const table = mounted.el.querySelector('table')!
+    expect(table.getAttribute('role')).toBe('table')
+    expect([...table.querySelectorAll('thead, tbody')].every((g) => g.getAttribute('role') === 'rowgroup')).toBe(true)
+    expect([...table.querySelectorAll('tr')].every((r) => r.getAttribute('role') === 'row')).toBe(true)
+    expect([...table.querySelectorAll('th')].every((c) => c.getAttribute('role') === 'columnheader')).toBe(true)
+    expect([...table.querySelectorAll('td')].every((c) => c.getAttribute('role') === 'cell')).toBe(true)
+  })
+})
+
+describe('RelativeTime', () => {
+  it('shows a relative time with the exact time on hover and for screen readers', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
+    mounted = await mount(RelativeTime, { value: '2026-12-01T10:00:00Z' })
+    const time = mounted.el.querySelector('time')!
+    expect(time.getAttribute('datetime')).toBe('2026-12-01T10:00:00Z')
+    expect(time.textContent).toContain('2 hours ago')
+    expect(time.title).toBeTruthy()
+    expect(time.querySelector('.sr-only')?.textContent).toContain(time.title)
+  })
+})
