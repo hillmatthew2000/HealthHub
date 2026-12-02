@@ -185,3 +185,16 @@ describe('record load errors', () => {
     expect(el.querySelector('form')).not.toBeNull()
   })
 })
+
+describe('observation filters', () => {
+  it('lays the filters out in rows of four on wide screens, with the actions closing the last row', async () => {
+    vi.spyOn(api.observations, 'list').mockResolvedValue({ data: [], page: 1, limit: 20, total: 0, totalPages: 1 })
+    const el = await open('/observations')
+    const grid = el.querySelector('#observation-filters > .grid')!
+    expect(grid.className).toContain('xl:grid-cols-4')
+    expect(grid.className).not.toMatch(/grid-cols-6/)
+    const labels = [...grid.querySelectorAll('label')].map((l) => l.textContent)
+    expect(labels).toEqual(['Status', 'Category', 'Code', 'Patient ID', 'From', 'To'])
+    expect(grid.lastElementChild!.querySelector('button[type="submit"]')!.textContent).toContain('Apply filters')
+  })
+})

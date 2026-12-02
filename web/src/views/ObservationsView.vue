@@ -128,7 +128,10 @@ watch(
       novalidate
       @submit.prevent="apply()"
     >
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <!-- Two rows of four on wide screens, the actions closing the second
+           row level with the inputs; two columns on tablets, one on phones.
+           Six in a row clipped the Code placeholder and the dates on laptops. -->
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <label for="f-status" class="label">Status</label>
           <select id="f-status" v-model="filters.status" class="input">
@@ -146,6 +149,18 @@ watch(
         <div>
           <label for="f-code" class="label">Code</label>
           <input id="f-code" v-model="filters.code" class="input" placeholder="8867-4 or system|code" />
+        </div>
+        <div>
+          <label for="f-patient" class="label">Patient ID</label>
+          <input
+            id="f-patient"
+            v-model="filters.patient"
+            class="input font-mono"
+            placeholder="UUID"
+            :aria-invalid="localErrors.patient ? 'true' : undefined"
+            :aria-describedby="localErrors.patient ? 'f-patient-err' : undefined"
+          />
+          <p v-if="localErrors.patient" id="f-patient-err" class="field-error">Patient ID {{ localErrors.patient }}</p>
         </div>
         <div>
           <label for="f-from" class="label">From</label>
@@ -171,22 +186,10 @@ watch(
           />
           <p v-if="localErrors.to" id="f-to-err" class="field-error">To {{ localErrors.to }}</p>
         </div>
-        <div>
-          <label for="f-patient" class="label">Patient ID</label>
-          <input
-            id="f-patient"
-            v-model="filters.patient"
-            class="input font-mono"
-            placeholder="UUID"
-            :aria-invalid="localErrors.patient ? 'true' : undefined"
-            :aria-describedby="localErrors.patient ? 'f-patient-err' : undefined"
-          />
-          <p v-if="localErrors.patient" id="f-patient-err" class="field-error">Patient ID {{ localErrors.patient }}</p>
+        <div class="form-actions max-xl:mt-1 sm:col-span-2 xl:pt-6.5">
+          <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
+          <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
         </div>
-      </div>
-      <div class="form-actions mt-4">
-        <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
-        <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
       </div>
     </form>
 
