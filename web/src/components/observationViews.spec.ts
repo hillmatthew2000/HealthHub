@@ -121,6 +121,54 @@ describe('PatientPicker', () => {
     expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID3)
   })
 
+  it('searches every patient by exact phone number, ignoring its formatting', async () => {
+    const found = { ...patient(ID3, 'Alex', 'Example'), telecom: [{ system: 'phone', value: '555-0142' }] }
+    const list = vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [found], page: 1, limit: 50, total: 1, totalPages: 1 })
+    const { props, input, options } = await setup()
+    await type(input, '(555) 01 42')
+    expect(list).not.toHaveBeenCalled()
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Search all patients with the phone number "(555) 01 42"')])
+    expect(options()[0]!.textContent).toContain('Spaces, dashes and brackets are ignored.')
+
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenCalledWith({ telecom: '(555) 01 42', limit: 50 })
+    // Listed even though the typed text is formatted differently, with the matching number shown.
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Alex Example')])
+    expect(options()[0]!.textContent).toContain('555-0142')
+
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(ID3)
+    expect(mounted!.el.textContent).toContain('Includes results for the phone number "(555) 01 42".')
+  })
+
+  it('searches by exact birth date and email, and says when nobody matches', async () => {
+    const list = vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [], page: 1, limit: 50, total: 0, totalPages: 0 })
+    const { input, options, listbox } = await setup()
+    await type(input, '1990-07-04')
+    expect(options()[options().length - 1]!.textContent).toContain('Search all patients with the birth date')
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenLastCalledWith({ birthdate: '1990-07-04', limit: 50 })
+    expect(options()).toHaveLength(0)
+    expect(listbox.textContent).toContain('No patients with the birth date')
+
+    await type(input, 'Alex@Example.com')
+    expect(options()[options().length - 1]!.textContent).toContain('Search all patients with the email address "Alex@Example.com"')
+    key(input, 'Enter')
+    await flush()
+    expect(list).toHaveBeenLastCalledWith({ telecom: 'Alex@Example.com', limit: 50 })
+  })
+
+  it('does not offer an exact search the API would reject or that is too vague', async () => {
+    const { input, options } = await setup()
+    for (const q of ['1990-02-30', '1984', 'Jane Doe', 'not-an-email@']) {
+      await type(input, q)
+      expect(options().some((o) => o.textContent?.includes('Search all patients'))).toBe(false)
+    }
+  })
+
   it('clears the choice', async () => {
     const { props, input } = await setup(ID1)
     mounted!.el.querySelector<HTMLButtonElement>('[aria-label="Clear patient"]')!.click()

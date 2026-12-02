@@ -245,7 +245,7 @@ const backTo = computed(() =>
             v-slot="{ attrs }"
             label="Patient"
             :error="err('subject.reference')"
-            :hint="`Type to filter the ${patients.length} most recent active patients${patientTotal > patients.length ? ', or search everyone by family name' : ''}.`"
+            :hint="`Type to filter the ${patients.length} most recent active patients${patientTotal > patients.length ? ', or search everyone by exact family name, phone number, email or birth date (YYYY-MM-DD)' : ''}.`"
             required
           >
             <PatientPicker
