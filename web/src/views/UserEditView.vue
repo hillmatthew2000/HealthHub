@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, userName } from '@/lib/format'
+import { userName } from '@/lib/format'
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -12,6 +13,7 @@ import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import RolePicker from '@/components/RolePicker.vue'
 import Spinner from '@/components/Spinner.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -29,9 +31,22 @@ const submitError = ref<unknown>(null)
 const errors = ref<Errors>({})
 const saving = ref(false)
 
+/** The form's names for the API's fields, for the error summary. */
+const LABELS = { email: 'Email', roles: 'Roles', active: 'Account active' }
+
 const isSelf = computed(() => user.value?.id === auth.user?.id)
 const sameRoles = (a: Role[], b: Role[]) => [...a].sort().join() === [...b].sort().join()
 const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user.value.email))
+/** A new address worth warning about: changed and well formed. */
+const pendingEmail = computed(() => emailChanged.value && !emailProblem(email.value))
+
+// A corrected address stops reading as wrong before the next save.
+watch(email, () => {
+  if (!errors.value.email) return
+  const next = { ...errors.value }
+  delete next.email
+  errors.value = next
+})
 const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
@@ -70,7 +85,10 @@ async function save(): Promise<void> {
     if (p) errors.value = { email: p }
     else body.email = email.value.trim()
   }
-  if (hasErrors(errors.value)) return
+  if (hasErrors(errors.value)) {
+    await focusFirstInvalid()
+    return
+  }
   saving.value = true
   try {
     const resp = await api.users.update(user.value.id, body)
@@ -87,7 +105,8 @@ async function save(): Promise<void> {
     )
   } catch (e) {
     submitError.value = e
-    if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
+    errors.value = serverFieldErrors(e, 'email')
+    void focusFirstInvalid()
   } finally {
     saving.value = false
   }
@@ -105,14 +124,17 @@ async function save(): Promise<void> {
 
     <template v-else-if="user">
       <PageHeader :title="userName(user)" :description="user.email">
-        <template #actions>
-          <StatusBadge :tone="user.active ? 'success' : 'neutral'" dot>{{ user.active ? 'Active' : 'Deactivated' }}</StatusBadge>
+        <template #eyebrow>
+          <p class="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
+            <StatusBadge :tone="user.active ? 'success' : 'neutral'" dot>{{ user.active ? 'Active' : 'Deactivated' }}</StatusBadge>
+            <span v-if="isSelf" class="text-muted">Your account</span>
+          </p>
         </template>
       </PageHeader>
 
       <form class="card" novalidate :aria-busy="saving" @submit.prevent="save">
         <div class="card-body space-y-5">
-          <ProblemAlert v-if="submitError" :error="submitError" title="Could not update the user" />
+          <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not update the user" />
           <div
             v-if="isSelf"
             class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -125,15 +147,31 @@ async function save(): Promise<void> {
             </p>
           </div>
 
-          <FormField
-            v-slot="{ attrs }"
-            label="Email"
-            :error="fieldError(errors, 'email')"
-            :hint="isSelf ? undefined : 'Changing the address signs the user out of every session.'"
-            required
-          >
-            <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
-          </FormField>
+          <div>
+            <FormField
+              v-slot="{ attrs }"
+              label="Email"
+              :error="fieldError(errors, 'email')"
+              :hint="isSelf || pendingEmail ? undefined : 'Changing the address signs the user out of every session.'"
+              required
+            >
+              <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
+            </FormField>
+            <div aria-live="polite">
+              <div
+                v-if="pendingEmail && !fieldError(errors, 'email')"
+                class="mt-2 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <AppIcon name="info" class="mt-0.5 size-4 shrink-0" />
+                <p class="min-w-0 flex-1 basis-56">
+                  <template v-if="isSelf">Saving signs out your other sessions. Sign in with the new address from now on.</template>
+                  <template v-else>Saving signs {{ userName(user) }} out of every session. They sign in with the new address from then on.</template>
+                  <span class="mt-0.5 block text-xs break-all opacity-90">Was {{ user.email }}</span>
+                </p>
+                <button type="button" class="btn btn-ghost btn-sm -my-1 text-amber-900 dark:text-amber-200" @click="email = user.email">Undo</button>
+              </div>
+            </div>
+          </div>
 
           <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
 
@@ -145,19 +183,19 @@ async function save(): Promise<void> {
             </span>
           </label>
 
-          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-3 dark:bg-slate-800/40">
-            <div>
-              <dt class="term">Created</dt>
-              <dd class="mt-1">{{ formatDateTime(user.createdAt) }}</dd>
-            </div>
+          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2 dark:bg-slate-800/40">
             <div>
               <dt class="term">Last sign in</dt>
               <dd class="mt-1">
-                <template v-if="user.lastLoginAt">{{ formatDateTime(user.lastLoginAt) }}</template>
+                <RelativeTime v-if="user.lastLoginAt" :value="user.lastLoginAt" show-absolute />
                 <span v-else class="text-muted">Never</span>
               </dd>
             </div>
             <div>
+              <dt class="term">Created</dt>
+              <dd class="mt-1"><RelativeTime :value="user.createdAt" show-absolute /></dd>
+            </div>
+            <div class="sm:col-span-2">
               <dt class="term">User ID</dt>
               <dd class="mt-1 flex items-center gap-1">
                 <span class="min-w-0 font-mono text-xs break-all select-all">{{ user.id }}</span>

@@ -17,6 +17,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const auth = useAuthStore()
+const canEdit = computed(() => auth.can('users', 'update'))
 const route = useRoute()
 const router = useRouter()
 
@@ -67,12 +68,12 @@ watch(() => route.query, () => void load(), { immediate: true })
                 <th role="columnheader" scope="col" class="w-[34%]">User</th>
                 <th role="columnheader" scope="col">Roles</th>
                 <th role="columnheader" scope="col">Status</th>
-                <th role="columnheader" scope="col" class="hidden md:table-cell">Last sign in</th>
-                <th role="columnheader" scope="col" class="w-px"><span class="sr-only">Actions</span></th>
+                <th role="columnheader" scope="col">Last sign in</th>
+                <th v-if="canEdit" role="columnheader" scope="col" class="hidden w-px md:table-cell"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody role="rowgroup">
-              <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', 'hidden md:table-cell', '']" />
+              <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', '', ...(canEdit ? ['hidden md:table-cell'] : [])]" />
               <tr v-for="u in page?.data ?? []" :key="u.id" role="row" class="row-hover">
                 <td role="cell" class="cell-primary">
                   <div class="flex items-center gap-3">
@@ -84,7 +85,8 @@ watch(() => route.query, () => void load(), { immediate: true })
                     </span>
                     <div class="min-w-0">
                       <p class="truncate font-medium text-slate-900 dark:text-white">
-                        {{ userName(u) }}
+                        <RouterLink v-if="canEdit" :to="`/users/${u.id}`" class="link">{{ userName(u) }}</RouterLink>
+                        <template v-else>{{ userName(u) }}</template>
                         <span v-if="u.id === auth.user?.id" class="text-muted ml-1 text-xs font-normal">(you)</span>
                       </p>
                       <p class="text-muted truncate text-xs">{{ u.email }}</p>
@@ -95,12 +97,12 @@ watch(() => route.query, () => void load(), { immediate: true })
                 <td role="cell" data-label="Status">
                   <StatusBadge :tone="u.active ? 'success' : 'neutral'" dot>{{ u.active ? 'Active' : 'Deactivated' }}</StatusBadge>
                 </td>
-                <td role="cell" class="hidden whitespace-nowrap tabular-nums md:table-cell" data-label="Last sign in">
+                <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Last sign in">
                   <RelativeTime v-if="u.lastLoginAt" :value="u.lastLoginAt" />
                   <span v-else class="text-muted">Never</span>
                 </td>
-                <td role="cell" class="cell-actions text-right">
-                  <RouterLink v-if="auth.can('users', 'update')" :to="`/users/${u.id}`" class="btn btn-secondary btn-sm" :aria-label="`Edit ${userName(u)}`">
+                <td v-if="canEdit" role="cell" class="cell-actions hidden text-right md:table-cell">
+                  <RouterLink :to="`/users/${u.id}`" class="btn btn-secondary btn-sm" :aria-label="`Edit ${userName(u)}`">
                     <AppIcon name="pencil" class="size-4" /> Edit
                   </RouterLink>
                 </td>

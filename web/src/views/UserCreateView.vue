@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
 import type { Role } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
@@ -41,13 +42,14 @@ function validate(): Errors {
 }
 
 const err = (f: string) => fieldError(errors.value, f)
+/** The form's names for the API's fields, for the error summary. */
+const LABELS = { email: 'Email', firstName: 'First name', lastName: 'Last name', password: 'Initial password', roles: 'Roles' }
 
 async function submit(): Promise<void> {
   submitError.value = null
   errors.value = validate()
   if (hasErrors(errors.value)) {
-    await nextTick()
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    await focusFirstInvalid()
     return
   }
   saving.value = true
@@ -65,7 +67,8 @@ async function submit(): Promise<void> {
     await router.push('/users')
   } catch (e) {
     submitError.value = e
-    if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
+    errors.value = serverFieldErrors(e, 'email')
+    void focusFirstInvalid()
   } finally {
     saving.value = false
   }
@@ -79,7 +82,7 @@ async function submit(): Promise<void> {
 
     <form class="card" novalidate :aria-busy="saving" @submit.prevent="submit">
       <div class="card-body space-y-5">
-        <ProblemAlert v-if="submitError" :error="submitError" title="Could not create the user" />
+        <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not create the user" />
         <div class="grid gap-4 sm:grid-cols-2">
           <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" required>
             <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />
