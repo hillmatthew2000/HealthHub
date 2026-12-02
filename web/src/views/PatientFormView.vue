@@ -5,6 +5,7 @@ import { api, ApiError } from '@/api'
 import type { Patient } from '@/api/types'
 import { ADDRESS_TYPES, ADDRESS_USES, GENDERS, NAME_USES, TELECOM_SYSTEMS, TELECOM_USES } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import { rowKey, useEditableRows } from '@/lib/editableRows'
 import { formatName, patientName, titleCase } from '@/lib/format'
 import {
   emptyAddress,
@@ -64,6 +65,17 @@ watch(
 )
 
 const err = (field: string) => fieldError(errors.value, field)
+
+// Adding a contact or address focuses it; removing one moves focus to the
+// next row (or Add) and announces it, so keyboard users keep their place.
+const contacts = useEditableRows(
+  () => form.value.telecom,
+  (_t, i) => `Contact ${i + 1}`,
+)
+const addresses = useEditableRows(
+  () => form.value.address,
+  (_a, i) => `Address ${i + 1}`,
+)
 
 async function focusFirstError(): Promise<void> {
   await nextTick()
@@ -164,7 +176,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 
       <FormSection title="Contact details" description="Phone numbers, email addresses and other ways to reach the patient.">
         <template #actions>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="form.telecom.length >= 20" @click="form.telecom.push(emptyTelecom())">
+          <button :ref="contacts.setAddButton" type="button" class="btn btn-secondary btn-sm" :disabled="form.telecom.length >= 20" @click="contacts.add(emptyTelecom())">
             <AppIcon name="plus" class="size-4" /> Add contact
           </button>
         </template>
@@ -172,11 +184,11 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
         <p v-if="form.telecom.length === 0" class="text-muted text-sm">No contact details. Use Add contact to record one.</p>
         <fieldset
           v-for="(t, i) in form.telecom"
-          :key="i"
+          :key="rowKey(t)"
           class="grid items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
         >
           <legend class="sr-only">Contact {{ i + 1 }}</legend>
-          <FormField v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" required>
+          <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" required>
             <select v-bind="attrs" v-model="t.system" class="input">
               <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ titleCase(s) }}</option>
             </select>
@@ -193,33 +205,35 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <FormField v-slot="{ attrs }" label="Rank" :error="err(`telecom[${i}].rank`)">
             <input v-bind="attrs" v-model="t.rank" class="input" inputmode="numeric" />
           </FormField>
+          <!-- Labelled on phones, where it sits under the fields; an icon beside them on wider screens. -->
           <button
             type="button"
-            class="btn btn-ghost btn-icon justify-self-end text-slate-500 hover:text-red-700 sm:mt-7 dark:text-slate-400 dark:hover:text-red-400"
+            class="btn btn-ghost justify-self-start text-slate-600 hover:text-red-700 max-sm:-ml-3 sm:mt-7 sm:min-w-10 sm:justify-self-end sm:px-0 dark:text-slate-300 dark:hover:text-red-400"
             :aria-label="`Remove contact ${i + 1}`"
             :title="`Remove contact ${i + 1}`"
-            @click="form.telecom.splice(i, 1)"
+            @click="contacts.remove(i)"
           >
-            <AppIcon name="trash" class="size-4" />
+            <AppIcon name="trash" class="size-4" /><span class="sm:sr-only">Remove contact</span>
           </button>
         </fieldset>
+        <p class="sr-only" role="status" aria-live="polite">{{ contacts.announce.value }}</p>
       </FormSection>
 
       <FormSection title="Addresses">
         <template #actions>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="form.address.length >= 10" @click="form.address.push(emptyAddress())">
+          <button :ref="addresses.setAddButton" type="button" class="btn btn-secondary btn-sm" :disabled="form.address.length >= 10" @click="addresses.add(emptyAddress())">
             <AppIcon name="plus" class="size-4" /> Add address
           </button>
         </template>
         <p v-if="form.address.length === 0" class="text-muted text-sm">No addresses. Use Add address to record one.</p>
         <fieldset
           v-for="(a, i) in form.address"
-          :key="i"
+          :key="rowKey(a)"
           class="border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 dark:border-slate-800"
         >
           <legend class="sr-only">Address {{ i + 1 }}</legend>
           <div class="grid gap-3 sm:grid-cols-6">
-            <FormField v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" class="sm:col-span-2">
+            <FormField :id="addresses.firstId(a)" v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.use" class="input">
                 <option value="">Any</option>
                 <option v-for="u in ADDRESS_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
@@ -232,7 +246,12 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
               </select>
             </FormField>
             <div class="flex items-end justify-end sm:col-span-2">
-              <button type="button" class="btn btn-ghost btn-sm text-slate-600 hover:text-red-700 dark:text-slate-300 dark:hover:text-red-400" @click="form.address.splice(i, 1)">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm text-slate-600 hover:text-red-700 dark:text-slate-300 dark:hover:text-red-400"
+                :aria-label="`Remove address ${i + 1}`"
+                @click="addresses.remove(i)"
+              >
                 <AppIcon name="trash" class="size-4" /> Remove address
               </button>
             </div>
@@ -256,6 +275,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
             </FormField>
           </div>
         </fieldset>
+        <p class="sr-only" role="status" aria-live="polite">{{ addresses.announce.value }}</p>
       </FormSection>
 
       <div

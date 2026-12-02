@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useId } from 'vue'
+import { rowKey, useEditableRows } from '@/lib/editableRows'
 import { conceptText, formatValue, referenceRangeText } from '@/lib/format'
 import {
   COMPARATORS,
@@ -9,7 +9,6 @@ import {
   emptyComponentRow,
   type ComponentRow,
 } from '@/lib/observationForm'
-import { rowKey } from '@/lib/rowKeys'
 import { type Errors, fieldError } from '@/lib/validation'
 import AppIcon from './AppIcon.vue'
 import FormField from './FormField.vue'
@@ -21,11 +20,6 @@ import FormSection from './FormSection.vue'
 
 const rows = defineModel<ComponentRow[]>({ required: true })
 const props = defineProps<{ errors: Errors }>()
-
-const uid = useId()
-const firstId = (r: ComponentRow) => `oc-${uid}-${rowKey(r)}`
-const addButton = ref<HTMLButtonElement | null>(null)
-const announce = ref('')
 
 const err = (field: string) => fieldError(props.errors, field)
 
@@ -41,28 +35,13 @@ function keptRanges(r: ComponentRow): string {
   return texts.length === 1 ? `Its reference range, ${list}, is kept as recorded.` : `Its reference ranges, ${list}, are kept as recorded.`
 }
 
-async function add(): Promise<void> {
-  rows.value.push(emptyComponentRow())
-  await nextTick()
-  document.getElementById(firstId(rows.value[rows.value.length - 1]!))?.focus()
-}
-
-async function remove(i: number): Promise<void> {
-  const name = heading(rows.value[i]!, i)
-  rows.value.splice(i, 1)
-  announce.value = `${name} removed.`
-  await nextTick()
-  // Focus the component that took its place, the one before it, or Add component.
-  const next = rows.value[i] ?? rows.value[i - 1]
-  const el = next ? document.getElementById(firstId(next)) : null
-  ;(el ?? addButton.value)?.focus()
-}
+const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => rows.value, heading)
 </script>
 
 <template>
   <FormSection title="Components" description="Parts of a multi-part result, such as the systolic and diastolic readings of a blood pressure.">
     <template #actions>
-      <button ref="addButton" type="button" class="btn btn-secondary btn-sm" :disabled="rows.length >= MAX_COMPONENTS" @click="add">
+      <button :ref="setAddButton" type="button" class="btn btn-secondary btn-sm" :disabled="rows.length >= MAX_COMPONENTS" @click="add(emptyComponentRow())">
         <AppIcon name="plus" class="size-4" /> Add component
       </button>
     </template>

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { nextTick, ref, useId } from 'vue'
+import { rowKey, useEditableRows } from '@/lib/editableRows'
 import { referenceRangeQualifiers } from '@/lib/format'
 import { emptyRangeRow, MAX_REFERENCE_RANGES, type RangeRow } from '@/lib/observationForm'
-import { rowKey } from '@/lib/rowKeys'
 import { type Errors, fieldError } from '@/lib/validation'
 import AppIcon from './AppIcon.vue'
 import FormField from './FormField.vue'
@@ -16,10 +15,10 @@ import ReferenceRanges from './ReferenceRanges.vue'
 const rows = defineModel<RangeRow[]>({ required: true })
 const props = defineProps<{ errors: Errors; defaultUnit?: string }>()
 
-const uid = useId()
-const firstId = (r: RangeRow) => `rr-${uid}-${rowKey(r)}`
-const addButton = ref<HTMLButtonElement | null>(null)
-const announce = ref('')
+const { firstId, setAddButton, announce, add, remove } = useEditableRows(
+  () => rows.value,
+  (_r, i) => `Reference range ${i + 1}`,
+)
 
 const err = (field: string) => fieldError(props.errors, field)
 
@@ -28,29 +27,12 @@ function appliesTo(r: RangeRow): string {
   // The description is edited here, so only the other qualifiers are listed.
   return referenceRangeQualifiers({ ...r.base, text: undefined }).join(', ')
 }
-
-async function add(): Promise<void> {
-  const row = emptyRangeRow(props.defaultUnit?.trim() ?? '')
-  rows.value.push(row)
-  await nextTick()
-  document.getElementById(firstId(rows.value[rows.value.length - 1]!))?.focus()
-}
-
-async function remove(i: number): Promise<void> {
-  rows.value.splice(i, 1)
-  announce.value = `Reference range ${i + 1} removed.`
-  await nextTick()
-  // Focus the range that took its place, the one before it, or Add range.
-  const next = rows.value[i] ?? rows.value[i - 1]
-  const el = next ? document.getElementById(firstId(next)) : null
-  ;(el ?? addButton.value)?.focus()
-}
 </script>
 
 <template>
   <FormSection title="Reference range" description="The expected limits for this result. Leave a limit blank for a range open at that end.">
     <template #actions>
-      <button ref="addButton" type="button" class="btn btn-secondary btn-sm" :disabled="rows.length >= MAX_REFERENCE_RANGES" @click="add">
+      <button :ref="setAddButton" type="button" class="btn btn-secondary btn-sm" :disabled="rows.length >= MAX_REFERENCE_RANGES" @click="add(emptyRangeRow(defaultUnit?.trim()))">
         <AppIcon name="plus" class="size-4" /> Add range
       </button>
     </template>
