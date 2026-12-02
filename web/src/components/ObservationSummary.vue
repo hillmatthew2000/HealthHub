@@ -12,6 +12,8 @@ import {
   titleCase,
 } from '@/lib/format'
 import CopyButton from './CopyButton.vue'
+import ObservationComponents from './ObservationComponents.vue'
+import ReferenceRanges from './ReferenceRanges.vue'
 import RelativeTime from './RelativeTime.vue'
 import StatusBadge from './StatusBadge.vue'
 
@@ -33,6 +35,10 @@ const interpretations = computed(() => (o.value.interpretation ?? []).map(concep
 const categories = computed(() => categoryCodes(o.value))
 const notes = computed(() => (o.value.note ?? []).filter((n) => n.text?.trim()))
 const codings = computed(() => (o.value.code.coding ?? []).filter((c) => c.code || c.display || c.system))
+const absentReason = computed(() => conceptText(o.value.dataAbsentReason))
+const bodySite = computed(() => conceptText(o.value.bodySite))
+const method = computed(() => conceptText(o.value.method))
+const components = computed(() => o.value.component ?? [])
 
 // FHIR elements this page does not display, named so readers know they exist.
 const SHOWN = new Set([
@@ -48,8 +54,18 @@ const SHOWN = new Set([
   'valueString',
   'valueBoolean',
   'valueInteger',
+  'valueRange',
+  'valueRatio',
+  'valueTime',
+  'valueDateTime',
+  'valuePeriod',
+  'dataAbsentReason',
   'interpretation',
   'note',
+  'bodySite',
+  'method',
+  'referenceRange',
+  'component',
   'createdAt',
   'updatedAt',
   'createdBy',
@@ -72,7 +88,7 @@ const otherElements = computed(() =>
             <p v-if="value" class="font-mono text-3xl font-semibold tracking-tight break-all text-slate-900 tabular-nums dark:text-white">
               {{ value }}
             </p>
-            <p v-else class="text-muted text-lg">No value recorded</p>
+            <p v-else class="text-muted text-lg">{{ absentReason ? `No value: ${absentReason}` : 'No value recorded' }}</p>
             <StatusBadge v-if="isAbnormal(o)" tone="danger">Abnormal</StatusBadge>
           </div>
           <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
@@ -89,6 +105,10 @@ const otherElements = computed(() =>
                 <template v-if="interpretations.length">{{ interpretations.join(', ') }}</template>
                 <span v-else class="text-muted">None</span>
               </dd>
+            </div>
+            <div>
+              <dt class="term">Reference range</dt>
+              <dd class="mt-1"><ReferenceRanges :ranges="o.referenceRange" /></dd>
             </div>
             <div>
               <dt class="term">Category</dt>
@@ -124,7 +144,25 @@ const otherElements = computed(() =>
             </div>
           </dl>
           <p v-if="!o.code.text && codings.length === 0" class="text-muted">No code recorded.</p>
+          <dl v-if="bodySite || method" class="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+            <div v-if="bodySite">
+              <dt class="term">Body site</dt>
+              <dd class="mt-1">{{ bodySite }}</dd>
+            </div>
+            <div v-if="method">
+              <dt class="term">Method</dt>
+              <dd class="mt-1">{{ method }}</dd>
+            </div>
+          </dl>
         </div>
+      </section>
+
+      <section v-if="components.length" class="card" aria-labelledby="obs-components-title">
+        <div class="card-header">
+          <h2 id="obs-components-title" class="card-title">Components</h2>
+          <span class="text-muted text-sm">{{ components.length }} {{ components.length === 1 ? 'part' : 'parts' }}</span>
+        </div>
+        <ObservationComponents :components="components" />
       </section>
 
       <section v-if="notes.length" class="card" aria-labelledby="obs-notes-title">

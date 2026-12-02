@@ -6,7 +6,7 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, observationPatientId, observationTitle, titleCase } from '@/lib/format'
+import { formatDateTime, observationPatientId, observationTitle, observationValue, titleCase } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
@@ -26,11 +26,13 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import FormSection from '@/components/FormSection.vue'
+import ObservationComponents from '@/components/ObservationComponents.vue'
 import ObservationStatus from '@/components/ObservationStatus.vue'
 import ObservationSummary from '@/components/ObservationSummary.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import ReferenceRanges from '@/components/ReferenceRanges.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
@@ -171,6 +173,16 @@ const title = computed(() => {
   return readOnly.value ? observationTitle(original.value) : `Edit ${observationTitle(original.value)}`
 })
 
+// Elements the editor does not change but keeps on save, shown for reference.
+const keptRanges = computed(() => original.value?.referenceRange ?? [])
+const keptComponents = computed(() => original.value?.component ?? [])
+const keptTitle = computed(() =>
+  [keptRanges.value.length ? 'Reference range' : '', keptComponents.value.length ? 'components' : '']
+    .filter(Boolean)
+    .join(' and ')
+    .replace(/^c/, 'C'),
+)
+
 const backTo = computed(() =>
   !isEdit.value && form.value.patientId && qs(route.query, 'patient') ? `/patients/${form.value.patientId}` : '/observations',
 )
@@ -305,7 +317,10 @@ const backTo = computed(() =>
               </select>
             </FormField>
             <p v-else-if="form.valueType === 'other'" class="text-muted text-sm sm:col-span-4 sm:self-end">
-              This observation has a value type the editor does not support. It is kept unchanged.
+              <template v-if="original && observationValue(original)">
+                The current value, <span class="font-mono text-slate-900 dark:text-white">{{ observationValue(original) }}</span>, is a type this form cannot edit. It is kept unchanged.
+              </template>
+              <template v-else>This observation has a value type the editor does not support. It is kept unchanged.</template>
             </p>
             <FormField v-slot="{ attrs }" label="Interpretation" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.interpretation" class="input">
@@ -319,6 +334,25 @@ const backTo = computed(() =>
           </div>
         </FormSection>
       </fieldset>
+
+      <FormSection
+        v-if="keptTitle"
+        :title="keptTitle"
+        description="Recorded with this observation. They cannot be edited here and are kept as they are when you save."
+      >
+        <dl class="space-y-5 text-sm">
+          <div v-if="keptRanges.length">
+            <dt class="term">Reference range</dt>
+            <dd class="mt-1"><ReferenceRanges :ranges="keptRanges" /></dd>
+          </div>
+          <div v-if="keptComponents.length">
+            <dt class="term">Components</dt>
+            <dd class="mt-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+              <ObservationComponents :components="keptComponents" />
+            </dd>
+          </div>
+        </dl>
+      </FormSection>
 
       <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>

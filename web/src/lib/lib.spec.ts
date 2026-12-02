@@ -7,7 +7,16 @@ import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm
 import { emptyObservationForm, formToObservationInput, observationToForm, validateObservationForm } from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
-import { formatRelative, isAbnormal, observationValue, patientName } from './format'
+import {
+  formatRange,
+  formatRelative,
+  formatValue,
+  isAbnormal,
+  observationValue,
+  patientName,
+  referenceRangeQualifiers,
+  referenceRangeText,
+} from './format'
 
 describe('permissions mirror internal/auth/roles.go', () => {
   it.each([
@@ -275,5 +284,41 @@ describe('formatRelative', () => {
   it('handles missing and invalid values', () => {
     expect(formatRelative(undefined, now)).toBe('')
     expect(formatRelative('not a date', now)).toBe('not a date')
+  })
+})
+
+describe('observation values and reference ranges', () => {
+  it('formats every value type the API stores', () => {
+    expect(formatValue({ valueQuantity: { value: 5.4, unit: 'mmol/L' } })).toBe('5.4 mmol/L')
+    expect(formatValue({ valueQuantity: { value: 0.1, comparator: '<', code: 'mg/L' } })).toBe('<0.1 mg/L')
+    expect(formatValue({ valueRange: { low: { value: 2, unit: 'h' }, high: { value: 4, unit: 'h' } } })).toBe('2 to 4 h')
+    expect(formatValue({ valueRatio: { numerator: { value: 1 }, denominator: { value: 64 } } })).toBe('1:64')
+    expect(formatValue({ valueRatio: { numerator: { value: 2, unit: 'mg' }, denominator: { value: 1, unit: 'mL' } } })).toBe('2 mg / 1 mL')
+    expect(formatValue({ valueBoolean: false })).toBe('No')
+    expect(formatValue({ valuePeriod: {} })).toBe('')
+    expect(formatValue({})).toBe('')
+  })
+
+  it('describes open and closed ranges', () => {
+    expect(formatRange({ value: 3.5, unit: 'mmol/L' }, { value: 5, unit: 'mmol/L' })).toBe('3.5 to 5 mmol/L')
+    expect(formatRange({ value: 1, unit: 'g' }, { value: 2, unit: 'kg' })).toBe('1 g to 2 kg')
+    expect(formatRange(undefined, { value: 130, unit: 'mm[Hg]' })).toBe('Up to 130 mm[Hg]')
+    expect(formatRange({ value: 60, unit: 'mL/min' }, undefined)).toBe('At least 60 mL/min')
+    expect(formatRange(undefined, undefined)).toBe('')
+  })
+
+  it('reads a reference range and who it applies to', () => {
+    const range = {
+      low: { value: 12, unit: 'g/dL' },
+      high: { value: 15.5, unit: 'g/dL' },
+      type: { text: 'Normal range' },
+      appliesTo: [{ coding: [{ code: 'female', display: 'Female' }] }],
+      age: { low: { value: 18, unit: 'a' }, high: { value: 65, unit: 'a' } },
+      text: 'Adult reference',
+    }
+    expect(referenceRangeText(range)).toBe('12 to 15.5 g/dL')
+    expect(referenceRangeQualifiers(range)).toEqual(['Normal range', 'Female', 'Age 18 to 65 years', 'Adult reference'])
+    expect(referenceRangeText({ text: 'Negative' })).toBe('Negative')
+    expect(referenceRangeQualifiers({ text: 'Negative' })).toEqual([])
   })
 })

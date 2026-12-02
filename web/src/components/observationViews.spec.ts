@@ -188,7 +188,8 @@ const observation: Observation = {
   valueQuantity: { value: 148, unit: 'mm[Hg]' },
   interpretation: [{ coding: [{ code: 'H', display: 'High' }] }],
   note: [{ text: 'Taken after exercise.' }],
-  referenceRange: [{ high: { value: 130 } }],
+  referenceRange: [{ high: { value: 130, unit: 'mm[Hg]' }, type: { text: 'Normal range' } }],
+  performer: [{ reference: 'Practitioner/1' }],
   createdAt: '2026-11-30T10:05:00Z',
   updatedAt: '2026-11-30T10:05:00Z',
 }
@@ -203,7 +204,10 @@ describe('ObservationSummary', () => {
     expect(text).toContain('Vital Signs')
     expect(text).toContain('8480-6')
     expect(text).toContain('Taken after exercise.')
-    expect(text).toContain('Reference Range')
+    expect(text).toContain('Up to 130 mm[Hg]')
+    expect(text).toContain('Normal range')
+    expect(text).toMatch(/Also recorded ?Performer/)
+    expect(text).not.toContain('Reference Range')
     expect(mounted.el.querySelector('input, select, textarea, fieldset')).toBeNull()
     expect(byText(mounted.el, 'a', 'Jane Doe')?.getAttribute('href')).toBe(`/patients/${ID1}`)
   })
@@ -212,6 +216,39 @@ describe('ObservationSummary', () => {
     mounted = await mount(ObservationSummary, { observation, canOpenPatient: false })
     expect(mounted.el.querySelector(`a[href="/patients/${ID1}"]`)).toBeNull()
     expect(mounted.el.textContent).toContain('Patient 11111111')
+  })
+
+  it('shows the components of a multi-part observation, each with its own range', async () => {
+    const panel: Observation = {
+      ...observation,
+      valueQuantity: undefined,
+      referenceRange: undefined,
+      interpretation: undefined,
+      performer: undefined,
+      component: [
+        {
+          code: { coding: [{ code: '8480-6', display: 'Systolic blood pressure' }] },
+          valueQuantity: { value: 148, unit: 'mm[Hg]' },
+          interpretation: [{ coding: [{ code: 'H', display: 'High' }] }],
+          referenceRange: [{ high: { value: 130, unit: 'mm[Hg]' } }],
+        },
+        {
+          code: { text: 'Diastolic blood pressure' },
+          dataAbsentReason: { text: 'Not performed' },
+        },
+      ],
+    }
+    mounted = await mount(ObservationSummary, { observation: panel })
+    const table = byText(mounted.el, 'section', 'Components')!.querySelector('table')!
+    expect(table.getAttribute('role')).toBe('table')
+    const rows = [...table.querySelectorAll('tbody tr')].map((r) => r.textContent!.replace(/\s+/g, ' ').trim())
+    expect(rows[0]).toContain('Systolic blood pressure')
+    expect(rows[0]).toContain('148 mm[Hg]')
+    expect(rows[0]).toContain('Abnormal')
+    expect(rows[0]).toContain('Up to 130 mm[Hg]')
+    expect(rows[1]).toContain('No value: Not performed')
+    expect(mounted.el.textContent).toContain('No value recorded')
+    expect(mounted.el.textContent).not.toContain('Also recorded')
   })
 })
 
