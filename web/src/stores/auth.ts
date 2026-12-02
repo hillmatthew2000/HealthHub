@@ -18,6 +18,13 @@ export const REFRESH_RETRY_MS = 30_000
  * patient data on it times out when the token expires.
  */
 export const IDLE_LIMIT_MS = 30 * 60_000
+/**
+ * Warn this long before the token expires. It is shorter than
+ * REFRESH_LEAD_MS, so an active session has already refreshed by then and
+ * the warning only shows when a session is about to end for real (after
+ * inactivity, or when refreshing keeps failing).
+ */
+export const SESSION_WARNING_MS = 2 * 60_000
 
 export type LogoutReason = 'manual' | 'expired' | 'idle' | 'unauthorized'
 
@@ -59,6 +66,8 @@ export const useAuthStore = defineStore('auth', () => {
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
   let refreshing: Promise<void> | null = null
+  /** A scheduled refresh was skipped because the user was idle. */
+  let skippedWhileIdle = false
 
   const isAuthenticated = computed(() => !!token.value && !!expiresAt.value && expiresAt.value > Date.now())
   const roles = computed(() => user.value?.roles ?? [])
@@ -76,13 +85,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   function schedule(): void {
     clearTimers()
+    skippedWhileIdle = false
     if (!expiresAt.value) return
     const remaining = expiresAt.value - Date.now()
     if (remaining <= 0) {
       logout('expired')
       return
     }
-    expiryTimer = setTimeout(() => logout('expired'), remaining)
+    expiryTimer = setTimeout(() => logout(isIdle() ? 'idle' : 'expired'), remaining)
     const delay = Math.max(remaining - REFRESH_LEAD_MS, Math.min(MIN_REFRESH_DELAY_MS, remaining / 2))
     refreshTimer = setTimeout(() => void silentRefresh(), delay)
   }
@@ -134,10 +144,17 @@ export const useAuthStore = defineStore('auth', () => {
     return refreshing
   }
 
+  function isIdle(): boolean {
+    return Date.now() - lastActivity.value > IDLE_LIMIT_MS
+  }
+
   async function silentRefresh(): Promise<void> {
     if (!token.value) return
-    if (Date.now() - lastActivity.value > IDLE_LIMIT_MS) {
-      // Let the token run out; the expiry timer logs the user out.
+    skippedWhileIdle = false
+    if (isIdle()) {
+      // Let the token run out; the expiry timer logs the user out unless
+      // they come back first (see markActivity).
+      skippedWhileIdle = true
       return
     }
     try {
@@ -176,10 +193,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   function markActivity(): void {
     lastActivity.value = Date.now()
+    // Back after the refresh was skipped: refresh now, or the session would
+    // end at expiry even though the user is here.
+    if (skippedWhileIdle && token.value) void silentRefresh()
   }
 
   function logout(reason: LogoutReason = 'manual'): void {
     clearTimers()
+    skippedWhileIdle = false
     if (token.value) logoutReason.value = reason
     token.value = null
     expiresAt.value = null

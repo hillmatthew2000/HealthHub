@@ -7,6 +7,7 @@ import { ROLE_LABELS } from '@/lib/permissions'
 import { initials, userName } from '@/lib/format'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
 import HealthBadge from '@/components/HealthBadge.vue'
+import SessionExpiryDialog from '@/components/SessionExpiryDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UnsavedChangesDialog from '@/components/UnsavedChangesDialog.vue'
 import { confirmDiscard } from '@/lib/unsavedChanges'
@@ -221,5 +222,6 @@ onBeforeUnmount(() => {
     </div>
 
     <UnsavedChangesDialog />
+    <SessionExpiryDialog />
   </div>
 </template>

@@ -104,6 +104,37 @@ describe('auth store', () => {
     await vi.advanceTimersByTimeAsync(IDLE_LIMIT_MS + 10 * 60_000 + 1)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(auth.token).toBeNull()
+    // The sign-in page then explains it was inactivity.
+    expect(auth.logoutReason).toBe('idle')
+  })
+
+  it('refreshes as soon as an idle user comes back, so they are not signed out while working', async () => {
+    const ttl = IDLE_LIMIT_MS + 10 * 60_000
+    fetchMock.mockResolvedValueOnce(json(200, authResponse('t1', ttl)))
+    const auth = useAuthStore()
+    await auth.login('n@example.org', 'pw')
+    // The scheduled refresh passes while the user is away.
+    await vi.advanceTimersByTimeAsync(ttl - REFRESH_LEAD_MS + 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fetchMock.mockResolvedValueOnce(json(200, authResponse('t2')))
+    auth.markActivity()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(auth.token).toBe('t2')
+    // Activity after that does not refresh again.
+    auth.markActivity()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports an expired session, not inactivity, when refreshing kept failing', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, authResponse('t1', 10 * 60_000)))
+    const auth = useAuthStore()
+    await auth.login('n@example.org', 'pw')
+    fetchMock.mockResolvedValue(json(503, { status: 503, code: 'service_unavailable' }))
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 1)
+    expect(auth.token).toBeNull()
     expect(auth.logoutReason).toBe('expired')
   })
 
