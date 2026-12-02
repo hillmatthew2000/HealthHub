@@ -33,6 +33,7 @@ export function initials(text: string): string {
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const dateTimeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
 /** Formats a YYYY-MM-DD date without shifting it through the local time zone. */
 export function formatDate(value: string | undefined): string {
@@ -47,6 +48,13 @@ export function formatDateTime(value: string | undefined): string {
   if (!value) return ''
   const d = new Date(value)
   return Number.isNaN(d.getTime()) ? value : dateTimeFmt.format(d)
+}
+
+/** The time of day alone, such as "3:21 PM". */
+export function formatTime(value: string | number | Date | undefined): string {
+  if (value === undefined) return ''
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '' : timeFmt.format(d)
 }
 
 /** Age in whole years from a YYYY-MM-DD birth date. */

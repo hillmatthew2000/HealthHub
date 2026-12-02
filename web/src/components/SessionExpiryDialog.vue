@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+import { formatTime } from '@/lib/format'
 import { formatCountdown, useSessionExpiry } from '@/lib/sessionExpiry'
 import { confirmDiscard, hasUnsavedChanges } from '@/lib/unsavedChanges'
 import AppIcon from './AppIcon.vue'
@@ -9,9 +11,11 @@ import Spinner from './Spinner.vue'
 
 // Warns shortly before the session ends, so nobody loses what they are
 // typing to a sign out they did not see coming. Staying signed in refreshes
-// the token. Escape counts as staying: whoever pressed it is here.
+// the token. Escape counts as staying: whoever pressed it is here. A short
+// notice then confirms it worked, since the dialog simply closes.
 
 const auth = useAuthStore()
+const toast = useToastStore()
 const { warning, secondsLeft } = useSessionExpiry()
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -68,6 +72,10 @@ async function stay(): Promise<void> {
   try {
     // On success the new expiry time closes the dialog. A 401 signs out.
     await auth.refresh()
+    const until = formatTime(auth.expiresAt ?? undefined)
+    toast.success(
+      `You are still signed in.${until ? ` Your session now runs until ${until} and renews while you are active.` : ''}`,
+    )
   } catch (e) {
     error.value = e
   } finally {
