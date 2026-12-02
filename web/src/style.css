@@ -30,60 +30,187 @@
     @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-500;
+    @apply outline-2 outline-offset-2 outline-brand-600 dark:outline-brand-400;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
+  /* Surfaces */
   .card {
     @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
   }
+  .card-header {
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800;
+  }
+  .card-title {
+    @apply text-base font-semibold text-slate-900 dark:text-white;
+  }
+  .card-body {
+    @apply p-5;
+  }
+
+  /* Text. slate-500 on white and slate-400 on slate-900 both meet WCAG AA. */
+  .text-muted {
+    @apply text-slate-500 dark:text-slate-400;
+  }
+  .field-error {
+    @apply mt-1.5 flex items-start gap-1 text-xs font-medium text-red-700 dark:text-red-400;
+  }
+  .field-hint {
+    @apply mt-1.5 text-xs text-slate-500 dark:text-slate-400;
+  }
+  .term {
+    @apply text-xs font-medium tracking-wide text-slate-500 uppercase dark:text-slate-400;
+  }
+  .back-link {
+    @apply mb-4 inline-flex min-h-9 items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white;
+  }
+  .link {
+    @apply font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300;
+  }
+
+  /* Buttons. Primary is the one main action on a page; secondary for the
+     rest; danger-soft for destructive actions that open a confirmation. */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors
       disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2;
   }
   .btn-primary {
-    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 focus-visible:outline-brand-600;
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:hover:bg-brand-600;
   }
   .btn-secondary {
     @apply border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50
       dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
   }
   .btn-danger {
-    @apply bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:outline-red-600;
+    @apply bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:outline-red-600 dark:focus-visible:outline-red-400;
+  }
+  .btn-danger-soft {
+    @apply border border-red-200 bg-white text-red-700 shadow-sm hover:border-red-300 hover:bg-red-50 focus-visible:outline-red-600
+      dark:border-red-900/70 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40 dark:focus-visible:outline-red-400;
   }
   .btn-ghost {
     @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
   }
   .btn-sm {
-    @apply px-2.5 py-1.5 text-xs;
+    @apply min-h-8 px-2.5 py-1.5 text-xs;
   }
+  .btn-icon {
+    @apply min-w-10 px-0;
+  }
+  .btn-sm.btn-icon {
+    @apply min-w-8;
+  }
+
+  /* Form controls. Inputs use 16px text on small screens so iOS does not
+     zoom in on focus. */
   .input {
-    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm
-      placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none
-      disabled:bg-slate-100 disabled:text-slate-500
-      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-slate-800;
+    @apply block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm
+      placeholder:text-slate-500 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 focus:outline-none
+      disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500
+      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400
+      dark:focus:border-brand-400 dark:focus:ring-brand-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-400;
   }
   .input[aria-invalid='true'] {
-    @apply border-red-500 focus:border-red-500 focus:ring-red-500/30 dark:border-red-500;
+    @apply border-red-500 focus:border-red-600 focus:ring-red-600 dark:border-red-500 dark:focus:border-red-400 dark:focus:ring-red-400;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300;
+    @apply mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300;
+  }
+  .checkbox {
+    @apply size-4 shrink-0 rounded border-slate-300 accent-brand-600 dark:accent-brand-500;
+  }
+  .choice {
+    @apply flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition-colors
+      hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50
+      dark:border-slate-700 dark:hover:bg-slate-800/50 dark:has-[:checked]:border-brand-600 dark:has-[:checked]:bg-brand-950/40;
+  }
+  .form-actions {
+    @apply flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end;
+  }
+  .form-actions > .btn {
+    @apply w-full sm:w-auto;
+  }
+
+  /* Loading placeholders */
+  .skeleton {
+    @apply animate-pulse rounded bg-slate-200 dark:bg-slate-800;
+  }
+
+  /* Tables. The header sticks below the app bar on wide screens, scrolls
+     sideways on medium ones, and rows stack as labelled cards on phones. */
+  .table-card {
+    @apply overflow-clip rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+  }
+  .table-scroll {
+    @apply overflow-x-auto xl:overflow-x-visible;
   }
   .table-base {
-    @apply min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800;
+    @apply min-w-full text-sm;
   }
   .table-base th {
-    @apply bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase
-      dark:bg-slate-900/60 dark:text-slate-400;
+    @apply border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-slate-600 uppercase
+      xl:sticky xl:top-16 xl:z-10 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400;
   }
   .table-base td {
     @apply px-4 py-3 align-middle text-slate-700 dark:text-slate-300;
   }
   .table-base tbody tr {
-    @apply border-t border-slate-100 dark:border-slate-800;
+    @apply border-t border-slate-100 first:border-t-0 dark:border-slate-800;
   }
-  .link {
-    @apply font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300;
+  .table-base tbody tr.row-hover {
+    @apply hover:bg-slate-50 dark:hover:bg-slate-800/40;
+  }
+  .table-loading {
+    @apply opacity-60 transition-opacity;
+  }
+
+  @media (width < 48rem) {
+    .table-stack thead {
+      @apply sr-only;
+    }
+    .table-stack,
+    .table-stack tbody,
+    .table-stack tr,
+    .table-stack td {
+      display: block;
+      width: 100%;
+    }
+    .table-stack tbody tr {
+      @apply px-4 py-3;
+    }
+    /* The label floats left and the cell's inline content sits right, so
+       cells holding several pieces (a date and an age) stay together. */
+    .table-stack td {
+      display: flow-root;
+      @apply px-0 py-1 text-right;
+    }
+    .table-stack td[data-label]::before {
+      content: attr(data-label);
+      float: left;
+      @apply mr-4 pt-0.5 text-left text-xs font-medium text-slate-500 dark:text-slate-400;
+    }
+    .table-stack td.cell-primary {
+      @apply pb-1.5 text-left text-base;
+    }
+    .table-stack td.cell-actions {
+      @apply pt-2;
+    }
+    .table-stack td.cell-skeleton {
+      @apply text-left;
+    }
+    .table-stack td.cell-skeleton > * {
+      @apply my-1;
+    }
   }
 }

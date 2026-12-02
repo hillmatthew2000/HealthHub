@@ -49,3 +49,11 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   nurse: 'Reads patients and observations.',
   'lab-tech': 'Reads patients; creates and updates observations.',
 }
+
+/** Badge colour per role, distinct from the green and grey used for account status. */
+export const ROLE_TONES = {
+  admin: 'brand',
+  practitioner: 'info',
+  nurse: 'violet',
+  'lab-tech': 'indigo',
+} as const satisfies Record<Role, string>

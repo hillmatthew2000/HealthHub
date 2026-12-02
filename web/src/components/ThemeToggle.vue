@@ -9,7 +9,7 @@ const label = computed(() => `Theme: ${theme.preference}. Switch theme`)
 </script>
 
 <template>
-  <button type="button" class="btn btn-ghost px-2" :aria-label="label" :title="label" @click="theme.cycle()">
+  <button type="button" class="btn btn-ghost btn-icon" :aria-label="label" :title="label" @click="theme.cycle()">
     <AppIcon :name="icon" />
   </button>
 </template>

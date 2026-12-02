@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import type { Permission } from '@/lib/permissions'
@@ -61,6 +61,40 @@ watch(
     setTimeout(() => document.getElementById('page-title')?.focus({ preventScroll: true }), 50)
   },
 )
+
+// The mobile menu behaves like a modal drawer: focus moves into it, Escape
+// closes it, the page behind does not scroll, and focus returns to the menu
+// button when it closes.
+const menuButton = ref<HTMLButtonElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && mobileOpen.value) {
+    e.preventDefault()
+    closeMenu()
+  }
+}
+
+function closeMenu(): void {
+  mobileOpen.value = false
+  void nextTick(() => menuButton.value?.focus())
+}
+
+watch(mobileOpen, async (open) => {
+  document.documentElement.classList.toggle('overflow-hidden', open)
+  if (open) {
+    document.addEventListener('keydown', onKeydown)
+    await nextTick()
+    closeButton.value?.focus()
+  } else {
+    document.removeEventListener('keydown', onKeydown)
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+  document.documentElement.classList.remove('overflow-hidden')
+})
 </script>
 
 <template>
@@ -73,14 +107,17 @@ watch(
     </a>
 
     <!-- Mobile backdrop -->
-    <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-slate-900/50 lg:hidden" aria-hidden="true" @click="mobileOpen = false" />
+    <Transition enter-from-class="opacity-0" enter-active-class="transition-opacity duration-200" leave-to-class="opacity-0" leave-active-class="transition-opacity duration-150">
+      <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-[2px] lg:hidden" aria-hidden="true" @click="closeMenu" />
+    </Transition>
 
     <aside
       id="sidebar"
       :class="[
-        'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform dark:border-slate-800 dark:bg-slate-900',
-        mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white transition-[translate,visibility] duration-200 lg:visible lg:w-64 lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900',
+        mobileOpen ? 'visible translate-x-0 shadow-xl' : 'invisible -translate-x-full',
       ]"
+      :aria-label="mobileOpen ? 'Menu' : undefined"
     >
       <div class="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5 dark:border-slate-800">
         <div class="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-white shadow-sm">
@@ -90,14 +127,14 @@ watch(
           <p class="text-sm leading-tight font-semibold text-slate-900 dark:text-white">HealthHub</p>
           <p class="text-xs leading-tight text-slate-500 dark:text-slate-400">Clinical records</p>
         </div>
-        <button type="button" class="btn btn-ghost ml-auto px-2 lg:hidden" aria-label="Close menu" @click="mobileOpen = false">
+        <button ref="closeButton" type="button" class="btn btn-ghost btn-icon ml-auto lg:hidden" aria-label="Close menu" @click="closeMenu">
           <AppIcon name="x" />
         </button>
       </div>
 
       <nav aria-label="Main" class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
         <div v-for="(s, i) in visible" :key="i">
-          <p v-if="s.title" class="mb-1 px-3 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+          <p v-if="s.title" class="mb-1 px-3 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
             {{ s.title }}
           </p>
           <ul class="space-y-0.5">
@@ -106,9 +143,9 @@ watch(
                 :to="item.to"
                 :aria-current="isActive(item) ? 'page' : undefined"
                 :class="[
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                  'relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors lg:min-h-10',
                   isActive(item)
-                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
+                    ? 'bg-brand-50 text-brand-800 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-600 dark:bg-brand-950/60 dark:text-brand-200 dark:before:bg-brand-400'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
                 ]"
               >
@@ -145,8 +182,9 @@ watch(
         class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/80 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/80"
       >
         <button
+          ref="menuButton"
           type="button"
-          class="btn btn-ghost px-2 lg:hidden"
+          class="btn btn-ghost btn-icon -ml-2 lg:hidden"
           aria-label="Open menu"
           aria-controls="sidebar"
           :aria-expanded="mobileOpen"
@@ -154,17 +192,23 @@ watch(
         >
           <AppIcon name="menu" />
         </button>
-        <div class="ml-auto flex items-center gap-2">
-          <HealthBadge />
+        <RouterLink to="/" class="flex items-center gap-2 rounded-md lg:hidden">
+          <span class="flex size-7 items-center justify-center rounded-md bg-brand-600 text-white" aria-hidden="true">
+            <AppIcon name="heart" class="size-4" />
+          </span>
+          <span class="text-sm font-semibold text-slate-900 dark:text-white">HealthHub</span>
+        </RouterLink>
+        <div class="ml-auto flex items-center gap-1 sm:gap-2">
+          <HealthBadge compact />
           <ThemeToggle />
-          <button type="button" class="btn btn-ghost" @click="auth.logout('manual')">
+          <button type="button" class="btn btn-ghost max-sm:min-w-10 max-sm:px-0" @click="auth.logout('manual')">
             <AppIcon name="logout" />
-            <span class="hidden sm:inline">Sign out</span>
+            <span class="sr-only sm:not-sr-only">Sign out</span>
           </button>
         </div>
       </header>
 
-      <main id="main" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <main id="main" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
         <RouterView />
       </main>
     </div>

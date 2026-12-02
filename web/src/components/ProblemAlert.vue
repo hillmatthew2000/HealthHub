@@ -4,8 +4,8 @@ import { ApiError } from '@/api'
 import AppIcon from './AppIcon.vue'
 
 // Renders an API problem (RFC 9457): its detail, any field errors and the
-// request ID to quote when reporting it.
-const props = defineProps<{ error: unknown; title?: string }>()
+// request ID to quote when reporting it. Pass retry to offer "Try again".
+const props = defineProps<{ error: unknown; title?: string; retry?: () => void }>()
 
 const problem = computed(() => (props.error instanceof ApiError ? props.error.problem : null))
 const heading = computed(() => props.title ?? problem.value?.title ?? 'Something went wrong')
@@ -22,8 +22,8 @@ const detail = computed(() => {
     role="alert"
     class="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
   >
-    <AppIcon name="alert" class="size-5 shrink-0 text-red-500" />
-    <div class="min-w-0 space-y-1">
+    <AppIcon name="alert" class="size-5 shrink-0 text-red-600 dark:text-red-400" />
+    <div class="min-w-0 flex-1 space-y-1">
       <p class="font-semibold">{{ heading }}</p>
       <p v-if="detail">{{ detail }}</p>
       <ul v-if="problem?.errors?.length" class="list-disc space-y-0.5 pl-5">
@@ -31,9 +31,18 @@ const detail = computed(() => {
           <code class="font-mono text-xs">{{ e.field }}</code> {{ e.message }}
         </li>
       </ul>
-      <p v-if="problem?.requestId" class="text-xs text-red-700/80 dark:text-red-300/70">
+      <p v-if="problem?.requestId" class="text-xs text-red-700 dark:text-red-300/80">
         Request ID <code class="font-mono select-all">{{ problem.requestId }}</code>
       </p>
+      <div v-if="retry" class="pt-2">
+        <button
+          type="button"
+          class="btn btn-sm border border-red-300 bg-white text-red-800 hover:bg-red-100 focus-visible:outline-red-600 dark:border-red-800 dark:bg-transparent dark:text-red-200 dark:hover:bg-red-900/40"
+          @click="retry"
+        >
+          <AppIcon name="refresh" class="size-4" /> Try again
+        </button>
+      </div>
     </div>
   </div>
 </template>

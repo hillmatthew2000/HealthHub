@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import AppIcon from './AppIcon.vue'
 
 // Labels a control and wires up its hint and error for assistive tech. The
 // default slot receives the attributes to bind onto the control.
@@ -24,7 +25,10 @@ const attrs = computed(() => ({
       {{ label }}<span v-if="required" class="text-red-600 dark:text-red-400" aria-hidden="true"> *</span>
     </label>
     <slot :attrs="attrs" />
-    <p v-if="hint && !error" :id="hintId" class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ hint }}</p>
-    <p v-if="error" :id="errorId" class="mt-1 text-xs font-medium text-red-600 dark:text-red-400">{{ label }} {{ error }}</p>
+    <p v-if="hint && !error" :id="hintId" class="field-hint">{{ hint }}</p>
+    <p v-if="error" :id="errorId" class="field-error">
+      <AppIcon name="alert" class="mt-px size-3.5 shrink-0" />
+      <span>{{ label }} {{ error }}</span>
+    </p>
   </div>
 </template>

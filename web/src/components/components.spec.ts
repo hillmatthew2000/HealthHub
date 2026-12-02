@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { h, reactive } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+import { api, ApiError } from '@/api'
+import { resetHealth, useHealth } from '@/lib/health'
+import { MAX_TOASTS, useToastStore } from '@/stores/toast'
+import { byText, flush, mount, type Mounted } from '@/test/mount'
+import AppLayout from '@/layouts/AppLayout.vue'
+import CopyButton from './CopyButton.vue'
+import EmptyState from './EmptyState.vue'
+import FormField from './FormField.vue'
+import PaginationBar from './PaginationBar.vue'
+import PasswordInput from './PasswordInput.vue'
+import ProblemAlert from './ProblemAlert.vue'
+import RoleBadges from './RoleBadges.vue'
+import TableSkeleton from './TableSkeleton.vue'
+
+let mounted: Mounted | undefined
+
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  resetHealth()
+  document.documentElement.className = ''
+})
+
+describe('PaginationBar', () => {
+  it('summarises the range and emits page and size changes', async () => {
+    const onPage = vi.fn()
+    const onLimit = vi.fn()
+    mounted = await mount(PaginationBar, { page: 2, limit: 20, total: 45, totalPages: 3, 'onUpdate:page': onPage, 'onUpdate:limit': onLimit })
+    const text = mounted.el.textContent?.replace(/\s+/g, ' ')
+    expect(text).toContain('Showing 21 to 40 of 45')
+    expect(text).toContain('Page 2 of 3')
+
+    mounted.el.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click()
+    expect(onPage).toHaveBeenCalledWith(3)
+    mounted.el.querySelector<HTMLButtonElement>('[aria-label="Previous page"]')!.click()
+    expect(onPage).toHaveBeenCalledWith(1)
+
+    const select = mounted.el.querySelector('select')!
+    expect(mounted.el.querySelector(`label[for="${select.id}"]`)?.textContent).toBe('Rows per page')
+    select.value = '50'
+    select.dispatchEvent(new Event('change'))
+    expect(onLimit).toHaveBeenCalledWith(50)
+  })
+
+  it('disables the buttons at either end', async () => {
+    mounted = await mount(PaginationBar, { page: 1, limit: 20, total: 5, totalPages: 1 })
+    expect(mounted.el.querySelector<HTMLButtonElement>('[aria-label="Previous page"]')!.disabled).toBe(true)
+    expect(mounted.el.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.disabled).toBe(true)
+  })
+})
+
+describe('ProblemAlert', () => {
+  const problem = new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found', detail: 'No such patient.', requestId: 'req-1' })
+
+  it('shows the detail and request ID, and a retry button only when asked', async () => {
+    const props = reactive<{ error: unknown; retry?: () => void }>({ error: problem })
+    mounted = await mount(ProblemAlert, props)
+    const alert = mounted.el.querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain('No such patient.')
+    expect(alert.textContent).toContain('req-1')
+    expect(byText(alert, 'button', 'Try again')).toBeUndefined()
+
+    props.retry = vi.fn()
+    await flush()
+    byText(mounted.el, 'button', 'Try again')!.click()
+    expect(props.retry).toHaveBeenCalledOnce()
+  })
+
+  it('renders nothing without an error', async () => {
+    mounted = await mount(ProblemAlert, { error: null })
+    expect(mounted.el.querySelector('[role="alert"]')).toBeNull()
+  })
+})
+
+describe('FormField', () => {
+  it('links the hint, then the error, to the control', async () => {
+    const props = reactive<{ label: string; hint: string; error?: string; required: boolean }>({ label: 'Email', hint: 'Work address.', required: true })
+    mounted = await mount(FormField, props, { default: ({ attrs }: { attrs: Record<string, unknown> }) => h('input', attrs) })
+    const input = mounted.el.querySelector('input')!
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Work address.')
+
+    props.error = 'is required'
+    await flush()
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    const describedBy = input.getAttribute('aria-describedby')!.split(' ')
+    expect(describedBy).toHaveLength(2)
+    expect(document.getElementById(describedBy[1]!)?.textContent?.trim()).toBe('Email is required')
+    expect(mounted.el.textContent).not.toContain('Work address.')
+  })
+})
+
+describe('EmptyState', () => {
+  it('renders the message and actions', async () => {
+    mounted = await mount(EmptyState, { title: 'No patients yet' }, { default: () => 'Create one.', actions: () => h('button', 'New patient') })
+    expect(mounted.el.textContent).toContain('No patients yet')
+    expect(mounted.el.textContent).toContain('Create one.')
+    expect(byText(mounted.el, 'button', 'New patient')).toBeDefined()
+  })
+})
+
+describe('PasswordInput', () => {
+  it('binds the model, forwards attributes and toggles visibility', async () => {
+    const props = reactive({ modelValue: '', 'onUpdate:modelValue': (v: string) => (props.modelValue = v), id: 'pw', autocomplete: 'current-password' })
+    mounted = await mount(PasswordInput, props)
+    const input = mounted.el.querySelector('input')!
+    expect(input.id).toBe('pw')
+    expect(input.getAttribute('autocomplete')).toBe('current-password')
+    expect(input.type).toBe('password')
+
+    input.value = 'correct horse'
+    input.dispatchEvent(new Event('input'))
+    expect(props.modelValue).toBe('correct horse')
+
+    const toggle = mounted.el.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    toggle.click()
+    await flush()
+    expect(input.type).toBe('text')
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('warns when Caps Lock is on', async () => {
+    mounted = await mount(PasswordInput, { modelValue: '' })
+    const input = mounted.el.querySelector('input')!
+    const e = new KeyboardEvent('keydown', { key: 'A' })
+    Object.defineProperty(e, 'getModifierState', { value: (k: string) => k === 'CapsLock' })
+    input.dispatchEvent(e)
+    await flush()
+    expect(mounted.el.textContent).toContain('Caps Lock is on.')
+  })
+})
+
+describe('CopyButton', () => {
+  beforeEach(() => vi.useFakeTimers())
+
+  it('uses the Clipboard API in a secure context', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.stubGlobal('isSecureContext', true)
+    mounted = await mount(CopyButton, { value: 'abc-123', label: 'Copy patient ID' })
+    const btn = mounted.el.querySelector('button')!
+    expect(btn.getAttribute('aria-label')).toBe('Copy patient ID')
+    btn.click()
+    await flush()
+    expect(writeText).toHaveBeenCalledWith('abc-123')
+    expect(btn.title).toBe('Copied')
+    vi.advanceTimersByTime(2000)
+    await flush()
+    expect(btn.title).toBe('Copy patient ID')
+  })
+
+  it('falls back to execCommand over plain HTTP, and reports failure', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    const exec = vi.fn().mockReturnValue(true)
+    Object.defineProperty(document, 'execCommand', { value: exec, configurable: true })
+    mounted = await mount(CopyButton, { value: 'abc-123', label: 'Copy patient ID' })
+    const btn = mounted.el.querySelector('button')!
+    btn.click()
+    await flush()
+    expect(exec).toHaveBeenCalledWith('copy')
+    expect(btn.title).toBe('Copied')
+
+    exec.mockReturnValue(false)
+    vi.advanceTimersByTime(2000)
+    btn.click()
+    await flush()
+    expect(useToastStore().toasts.map((t) => t.kind)).toEqual(['error'])
+  })
+})
+
+describe('TableSkeleton', () => {
+  it('renders placeholder rows shaped like the table', async () => {
+    mounted = await mount(TableSkeleton, { rows: 3, cols: ['', 'hidden md:table-cell'] })
+    const rows = mounted.el.querySelectorAll('tr')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]!.getAttribute('aria-hidden')).toBe('true')
+    expect(rows[0]!.querySelectorAll('td')).toHaveLength(2)
+    expect(rows[0]!.querySelectorAll('td')[1]!.className).toContain('hidden md:table-cell')
+  })
+})
+
+describe('RoleBadges', () => {
+  it('gives each role its own colour and labels them', async () => {
+    mounted = await mount(RoleBadges, { roles: ['admin', 'nurse'] })
+    const badges = [...mounted.el.querySelectorAll('span > span')]
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['Administrator', 'Nurse'])
+    expect(badges[0]!.className).toContain('bg-brand-50')
+    expect(badges[1]!.className).toContain('bg-violet-50')
+  })
+
+  it('says when there are no roles', async () => {
+    mounted = await mount(RoleBadges, { roles: [] })
+    expect(mounted.el.textContent).toContain('No roles')
+  })
+})
+
+describe('toast store', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setActivePinia(createPinia())
+  })
+
+  it('keeps at most MAX_TOASTS, dropping the oldest', () => {
+    const t = useToastStore()
+    for (let i = 1; i <= MAX_TOASTS + 1; i++) t.info(`Message ${i}`)
+    expect(t.toasts.map((x) => x.message)).toEqual(['Message 2', 'Message 3', 'Message 4'])
+  })
+
+  it('restarts a repeated message instead of stacking it', () => {
+    const t = useToastStore()
+    t.success('Patient updated.')
+    vi.advanceTimersByTime(4000)
+    t.success('Patient updated.')
+    expect(t.toasts).toHaveLength(1)
+    vi.advanceTimersByTime(4000)
+    expect(t.toasts).toHaveLength(1)
+    vi.advanceTimersByTime(1000)
+    expect(t.toasts).toHaveLength(0)
+  })
+
+  it('keeps errors on screen longer', () => {
+    const t = useToastStore()
+    t.error('Could not copy.')
+    vi.advanceTimersByTime(5000)
+    expect(t.toasts).toHaveLength(1)
+    vi.advanceTimersByTime(3000)
+    expect(t.toasts).toHaveLength(0)
+  })
+})
+
+describe('useHealth', () => {
+  it('shares one poll between subscribers and stops when the last one leaves', async () => {
+    vi.useFakeTimers()
+    const ready = vi.spyOn(api.health, 'ready').mockResolvedValue({ ok: true, status: 'ready', version: '1.2.3' })
+    const a = useHealth()
+    const b = useHealth()
+    a.start()
+    b.start()
+    await flush()
+    expect(ready).toHaveBeenCalledTimes(1)
+    expect(a.state.value).toBe('ok')
+    expect(b.result.value?.version).toBe('1.2.3')
+
+    vi.advanceTimersByTime(30_000)
+    expect(ready).toHaveBeenCalledTimes(2)
+
+    a.stop()
+    vi.advanceTimersByTime(30_000)
+    expect(ready).toHaveBeenCalledTimes(3)
+    b.stop()
+    vi.advanceTimersByTime(60_000)
+    expect(ready).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports an unreachable API as down', async () => {
+    vi.spyOn(api.health, 'ready').mockRejectedValue(new TypeError('fetch failed'))
+    const h = useHealth()
+    await h.check()
+    expect(h.state.value).toBe('down')
+  })
+})
+
+describe('AppLayout mobile menu', () => {
+  beforeEach(() => {
+    vi.spyOn(api.health, 'ready').mockResolvedValue({ ok: true, status: 'ready' })
+  })
+
+  it('opens as a drawer, takes focus, and closes on Escape', async () => {
+    mounted = await mount(AppLayout)
+    const aside = mounted.el.querySelector('#sidebar')!
+    const menu = mounted.el.querySelector<HTMLButtonElement>('button[aria-controls="sidebar"]')!
+    // Closed: off screen and hidden, so its links are not in the tab order.
+    expect(aside.className).toContain('invisible')
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+
+    menu.click()
+    await flush()
+    expect(aside.className).not.toContain('invisible')
+    expect(menu.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close menu')
+    expect(document.documentElement.classList.contains('overflow-hidden')).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flush()
+    expect(aside.className).toContain('invisible')
+    expect(document.activeElement).toBe(menu)
+    expect(document.documentElement.classList.contains('overflow-hidden')).toBe(false)
+  })
+
+  it('gives the sign out button an accessible name on every screen size', async () => {
+    mounted = await mount(AppLayout)
+    const signOut = byText(mounted.el, 'button', 'Sign out')
+    expect(signOut).toBeDefined()
+    expect(signOut!.querySelector('.sr-only')?.textContent).toBe('Sign out')
+  })
+})
