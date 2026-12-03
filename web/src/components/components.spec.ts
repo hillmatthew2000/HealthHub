@@ -1,19 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h, reactive } from 'vue'
+import { h, reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '@/api'
 import { resetHealth, useHealth } from '@/lib/health'
 import { MAX_TOASTS, useToastStore } from '@/stores/toast'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import AppLayout from '@/layouts/AppLayout.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 import CopyButton from './CopyButton.vue'
 import EmptyState from './EmptyState.vue'
 import FormField from './FormField.vue'
+import PageHeaderSkeleton from './PageHeaderSkeleton.vue'
 import PaginationBar from './PaginationBar.vue'
 import PasswordInput from './PasswordInput.vue'
 import ProblemAlert from './ProblemAlert.vue'
 import RoleBadges from './RoleBadges.vue'
 import TableSkeleton from './TableSkeleton.vue'
+import ToastHost from './ToastHost.vue'
 
 let mounted: Mounted | undefined
 
@@ -58,7 +61,9 @@ describe('ProblemAlert', () => {
   const problem = new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found', detail: 'No such patient.', requestId: 'req-1' })
 
   it('shows the detail and request ID, and a retry button only when asked', async () => {
-    const props = reactive<{ error: unknown; retry?: () => void }>({ error: problem })
+    // A server error: trying again could help, so a retry is offered when asked.
+    const unavailable = new ApiError({ ...problem.problem, title: 'Service Unavailable', status: 503, code: 'unavailable' })
+    const props = reactive<{ error: unknown; retry?: () => void }>({ error: unavailable })
     mounted = await mount(ProblemAlert, props)
     const alert = mounted.el.querySelector('[role="alert"]')!
     expect(alert.textContent).toContain('No such patient.')
@@ -185,6 +190,30 @@ describe('TableSkeleton', () => {
   })
 })
 
+describe('PageHeaderSkeleton', () => {
+  it('holds the height of each header line it stands in for, hidden from screen readers', async () => {
+    mounted = await mount(PageHeaderSkeleton, { eyebrow: true, description: true, actions: ['w-32', 'w-20 max-sm:hidden'] })
+    const header = mounted.el.querySelector('[data-header-skeleton]')!
+    expect(header.getAttribute('aria-hidden')).toBe('true')
+    // Same outer layout as PageHeader.
+    expect(header.className).toContain('mb-6')
+    expect(header.className).toContain('sm:flex-row')
+    const lines = [...header.firstElementChild!.children].map((c) => c.className)
+    expect(lines[0]).toContain('h-5') // eyebrow badge row
+    expect(lines[1]).toMatch(/h-7 .*sm:h-8/) // title: text-xl, then text-2xl
+    expect(lines[2]).toContain('h-5') // description
+    const buttons = [...header.lastElementChild!.children]
+    expect(buttons.map((b) => b.className)).toEqual(['skeleton h-10 rounded-lg w-32', 'skeleton h-10 rounded-lg w-20 max-sm:hidden'])
+  })
+
+  it('draws only the title when nothing else is asked for', async () => {
+    mounted = await mount(PageHeaderSkeleton)
+    const header = mounted.el.querySelector('[data-header-skeleton]')!
+    expect(header.children).toHaveLength(1)
+    expect(header.firstElementChild!.children).toHaveLength(1)
+  })
+})
+
 describe('RoleBadges', () => {
   it('gives each role its own colour and labels them', async () => {
     mounted = await mount(RoleBadges, { roles: ['admin', 'nurse'] })
@@ -221,6 +250,21 @@ describe('toast store', () => {
     vi.advanceTimersByTime(4000)
     expect(t.toasts).toHaveLength(1)
     vi.advanceTimersByTime(1000)
+    expect(t.toasts).toHaveLength(0)
+  })
+
+  it('stops the clock while a toast is pointed at or focused, and resumes with what was left', () => {
+    const t = useToastStore()
+    t.success('Patient updated.')
+    const id = t.toasts[0]!.id
+    vi.advanceTimersByTime(3000)
+    t.pause(id)
+    vi.advanceTimersByTime(60_000)
+    expect(t.toasts).toHaveLength(1)
+    t.resume(id)
+    vi.advanceTimersByTime(1900)
+    expect(t.toasts).toHaveLength(1)
+    vi.advanceTimersByTime(200)
     expect(t.toasts).toHaveLength(0)
   })
 
@@ -298,5 +342,69 @@ describe('AppLayout mobile menu', () => {
     const signOut = byText(mounted.el, 'button', 'Sign out')
     expect(signOut).toBeDefined()
     expect(signOut!.querySelector('.sr-only')?.textContent).toBe('Sign out')
+  })
+})
+
+describe('AppLayout focus after navigation', () => {
+  beforeEach(() => {
+    vi.spyOn(api.health, 'ready').mockResolvedValue({ ok: true, status: 'ready' })
+  })
+
+  // A record page that draws its heading only once its record has loaded.
+  const loaded = ref(false)
+  const Record = { render: () => (loaded.value ? h('h1', { id: 'page-title', tabindex: -1 }, 'Jane Doe') : h('div', 'Loading')) }
+  const routes = [
+    { path: '/', component: { render: () => h('h1', { id: 'page-title', tabindex: -1 }, 'Home') } },
+    { path: '/record', component: Record },
+  ]
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  it('focuses the heading of a record page once it loads, so screen readers announce it', async () => {
+    loaded.value = false
+    mounted = await mount(AppLayout, {}, {}, routes)
+    await mounted.router.push('/record')
+    await wait(250)
+    expect(document.activeElement).toBe(document.body)
+    loaded.value = true
+    await wait(250)
+    expect(document.activeElement?.id).toBe('page-title')
+    expect(document.activeElement?.textContent).toBe('Jane Doe')
+  })
+
+  it('leaves focus alone if the user moves it while the record loads', async () => {
+    loaded.value = false
+    mounted = await mount(AppLayout, {}, {}, routes)
+    await mounted.router.push('/record')
+    await wait(150)
+    const menu = mounted.el.querySelector<HTMLButtonElement>('button[aria-controls="sidebar"]')!
+    menu.focus()
+    loaded.value = true
+    await wait(250)
+    expect(document.activeElement).toBe(menu)
+  })
+})
+
+describe('ToastHost', () => {
+  it('pauses a toast while focus is on its dismiss button', async () => {
+    vi.useFakeTimers()
+    mounted = await mount(ToastHost)
+    const t = useToastStore()
+    t.info('Saved.')
+    await flush()
+    const button = mounted.el.querySelector<HTMLButtonElement>('[aria-label="Dismiss notification"]')!
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    vi.advanceTimersByTime(30_000)
+    expect(t.toasts).toHaveLength(1)
+    button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    vi.advanceTimersByTime(5000)
+    expect(t.toasts).toHaveLength(0)
+  })
+})
+
+describe('ConfirmDialog', () => {
+  it('names what it is doing while busy', async () => {
+    mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', confirmLabel: 'Delete patient', busyLabel: 'Deleting...', busy: true })
+    expect(mounted.el.textContent).toContain('Deleting...')
+    expect(mounted.el.textContent).not.toContain('Working...')
   })
 })

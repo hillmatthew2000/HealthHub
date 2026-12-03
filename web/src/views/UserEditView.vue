@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { formatDateTime, userName } from '@/lib/format'
+import { userName } from '@/lib/format'
+import { focusFirstInvalid, serverFieldErrors } from '@/lib/formErrors'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RelativeTime from '@/components/RelativeTime.vue'
 import RolePicker from '@/components/RolePicker.vue'
 import Spinner from '@/components/Spinner.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -29,9 +33,23 @@ const submitError = ref<unknown>(null)
 const errors = ref<Errors>({})
 const saving = ref(false)
 
+/** The form's names for the API's fields, for the error summary. */
+const LABELS = { email: 'Email', roles: 'Roles', active: 'Account active' }
+
 const isSelf = computed(() => user.value?.id === auth.user?.id)
 const sameRoles = (a: Role[], b: Role[]) => [...a].sort().join() === [...b].sort().join()
 const emailChanged = computed(() => !!user.value && !sameEmail(email.value, user.value.email))
+/** A new address worth warning about: changed and well formed. */
+const pendingEmail = computed(() => emailChanged.value && !emailProblem(email.value))
+
+/** The address is checked only when it changed: the stored one is the API's to judge. */
+function validate(): Errors {
+  const p = emailChanged.value ? emailProblem(email.value) : undefined
+  return p ? { email: p } : {}
+}
+// Checked as the user leaves the field, and on save. A corrected address
+// stops reading as wrong at once.
+const checks = useFieldValidation(validate, errors)
 const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
@@ -45,18 +63,16 @@ function reset(u: UserInfo): void {
   errors.value = {}
 }
 
-watch(
-  () => props.id,
-  async (id) => {
-    loadError.value = null
-    try {
-      reset(await api.users.get(id))
-    } catch (e) {
-      loadError.value = e
-    }
-  },
-  { immediate: true },
-)
+async function load(): Promise<void> {
+  loadError.value = null
+  try {
+    reset(await api.users.get(props.id))
+  } catch (e) {
+    loadError.value = e
+  }
+}
+
+watch(() => props.id, load, { immediate: true })
 
 async function save(): Promise<void> {
   if (!user.value) return
@@ -65,12 +81,12 @@ async function save(): Promise<void> {
   const body: UpdateUserRequest = {}
   if (!sameRoles(roles.value, user.value.roles)) body.roles = roles.value
   if (active.value !== user.value.active) body.active = active.value
-  if (emailChanged.value) {
-    const p = emailProblem(email.value)
-    if (p) errors.value = { email: p }
-    else body.email = email.value.trim()
+  errors.value = validate()
+  if (emailChanged.value && !errors.value.email) body.email = email.value.trim()
+  if (hasErrors(errors.value)) {
+    await focusFirstInvalid()
+    return
   }
-  if (hasErrors(errors.value)) return
   saving.value = true
   try {
     const resp = await api.users.update(user.value.id, body)
@@ -87,7 +103,8 @@ async function save(): Promise<void> {
     )
   } catch (e) {
     submitError.value = e
-    if (e instanceof ApiError && e.problem.errors?.length) errors.value = e.fieldErrors
+    errors.value = serverFieldErrors(e, 'email')
+    void focusFirstInvalid()
   } finally {
     saving.value = false
   }
@@ -100,19 +117,23 @@ async function save(): Promise<void> {
 
     <template v-if="loadError">
       <h1 id="page-title" tabindex="-1" class="sr-only">Edit user</h1>
-      <ProblemAlert :error="loadError" />
+      <ProblemAlert :error="loadError" :retry="load" not-found="User not found" />
     </template>
 
     <template v-else-if="user">
       <PageHeader :title="userName(user)" :description="user.email">
-        <template #actions>
-          <StatusBadge :tone="user.active ? 'success' : 'neutral'" dot>{{ user.active ? 'Active' : 'Deactivated' }}</StatusBadge>
+        <template #eyebrow>
+          <p class="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
+            <StatusBadge :tone="user.active ? 'success' : 'neutral'" dot>{{ user.active ? 'Active' : 'Deactivated' }}</StatusBadge>
+            <span v-if="isSelf" class="text-muted">Your account</span>
+          </p>
         </template>
       </PageHeader>
 
-      <form class="card" novalidate :aria-busy="saving" @submit.prevent="save">
+      <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="save">
         <div class="card-body space-y-5">
-          <ProblemAlert v-if="submitError" :error="submitError" title="Could not update the user" />
+          <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not update the user" />
+          <p class="text-muted text-sm">Fields marked * are required.</p>
           <div
             v-if="isSelf"
             class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -125,17 +146,33 @@ async function save(): Promise<void> {
             </p>
           </div>
 
-          <FormField
-            v-slot="{ attrs }"
-            label="Email"
-            :error="fieldError(errors, 'email')"
-            :hint="isSelf ? undefined : 'Changing the address signs the user out of every session.'"
-            required
-          >
-            <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
-          </FormField>
+          <div>
+            <FormField
+              v-slot="{ attrs }"
+              label="Email"
+              :error="fieldError(errors, 'email')" field="email"
+              :hint="isSelf || pendingEmail ? undefined : 'Changing the address signs the user out of every session.'"
+              required
+            >
+              <input v-bind="attrs" v-model="email" type="email" class="input" :maxlength="EMAIL_MAX" autocomplete="off" />
+            </FormField>
+            <div aria-live="polite">
+              <div
+                v-if="pendingEmail && !fieldError(errors, 'email')"
+                class="mt-2 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <AppIcon name="info" class="mt-0.5 size-4 shrink-0" />
+                <p class="min-w-0 flex-1 basis-56">
+                  <template v-if="isSelf">Saving signs out your other sessions. Sign in with the new address from now on.</template>
+                  <template v-else>Saving signs {{ userName(user) }} out of every session. They sign in with the new address from then on.</template>
+                  <span class="mt-0.5 block text-xs break-all opacity-90">Was {{ user.email }}</span>
+                </p>
+                <button type="button" class="btn btn-ghost btn-sm -my-1 text-amber-900 dark:text-amber-200" @click="email = user.email">Undo</button>
+              </div>
+            </div>
+          </div>
 
-          <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" />
+          <RolePicker v-model="roles" :error="fieldError(errors, 'roles')" field="roles" />
 
           <label class="choice">
             <input id="user-active" v-model="active" type="checkbox" class="checkbox mt-0.5" />
@@ -145,22 +182,22 @@ async function save(): Promise<void> {
             </span>
           </label>
 
-          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-3 dark:bg-slate-800/40">
-            <div>
-              <dt class="term">Created</dt>
-              <dd class="mt-1">{{ formatDateTime(user.createdAt) }}</dd>
-            </div>
+          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2 dark:bg-slate-800/40">
             <div>
               <dt class="term">Last sign in</dt>
               <dd class="mt-1">
-                <template v-if="user.lastLoginAt">{{ formatDateTime(user.lastLoginAt) }}</template>
+                <RelativeTime v-if="user.lastLoginAt" :value="user.lastLoginAt" show-absolute />
                 <span v-else class="text-muted">Never</span>
               </dd>
             </div>
             <div>
+              <dt class="term">Created</dt>
+              <dd class="mt-1"><RelativeTime :value="user.createdAt" show-absolute /></dd>
+            </div>
+            <div class="sm:col-span-2">
               <dt class="term">User ID</dt>
               <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-all select-all">{{ user.id }}</span>
+                <span class="min-w-0 font-mono text-xs break-words select-all">{{ user.id }}</span>
                 <CopyButton :value="user.id" label="Copy user ID" />
               </dd>
             </div>
@@ -180,11 +217,8 @@ async function save(): Promise<void> {
       </form>
     </template>
 
-    <div v-else class="space-y-6" aria-busy="true" aria-label="Loading user">
-      <div class="space-y-2">
-        <div class="skeleton h-8 w-56" />
-        <div class="skeleton h-4 w-40" />
-      </div>
+    <div v-else aria-busy="true" aria-label="Loading user">
+      <PageHeaderSkeleton eyebrow description />
       <div class="card space-y-5 p-5">
         <div class="space-y-2">
           <div class="skeleton h-3 w-16" />

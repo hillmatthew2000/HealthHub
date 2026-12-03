@@ -33,6 +33,7 @@ export function initials(text: string): string {
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const dateTimeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
 /** Formats a YYYY-MM-DD date without shifting it through the local time zone. */
 export function formatDate(value: string | undefined): string {
@@ -47,6 +48,25 @@ export function formatDateTime(value: string | undefined): string {
   if (!value) return ''
   const d = new Date(value)
   return Number.isNaN(d.getTime()) ? value : dateTimeFmt.format(d)
+}
+
+/**
+ * A date and time as two pieces, such as "Dec 2, 2026," and "3:21 PM", so a
+ * narrow table cell can wrap between them rather than mid-date. Returns
+ * undefined for a missing or unreadable value.
+ */
+export function dateTimeParts(value: string | undefined): { date: string; time: string } | undefined {
+  if (!value) return undefined
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return undefined
+  return { date: `${dateFmt.format(d)},`, time: timeFmt.format(d) }
+}
+
+/** The time of day alone, such as "3:21 PM". */
+export function formatTime(value: string | number | Date | undefined): string {
+  if (value === undefined) return ''
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '' : timeFmt.format(d)
 }
 
 /** Age in whole years from a YYYY-MM-DD birth date. */
@@ -133,6 +153,38 @@ export function observationValue(o: Observation): string {
   return formatValue(o)
 }
 
+const LOINC_SYSTOLIC = '8480-6'
+const LOINC_DIASTOLIC = '8462-4'
+
+/**
+ * A one-line value for lists. A panel such as a blood pressure reading keeps
+ * its values in components, so it reads "142/84 mm[Hg]" for systolic and
+ * diastolic readings in the same unit, or else "3 components". Empty when
+ * there is nothing to show.
+ */
+export function observationListValue(o: Observation): string {
+  const own = formatValue(o)
+  if (own) return own
+  const components = o.component ?? []
+  if (!components.some((c) => formatValue(c))) return ''
+  const reading = (code: string) =>
+    components.find((c) => c.code.coding?.some((x) => x.code === code))?.valueQuantity
+  const sys = reading(LOINC_SYSTOLIC)
+  const dia = reading(LOINC_DIASTOLIC)
+  if (
+    typeof sys?.value === 'number' &&
+    typeof dia?.value === 'number' &&
+    !sys.comparator &&
+    !dia.comparator &&
+    quantityUnit(sys) === quantityUnit(dia)
+  ) {
+    const unit = quantityUnit(sys)
+    return `${sys.value}/${dia.value}${unit ? ` ${unit}` : ''}`
+  }
+  const n = components.length
+  return `${n} ${n === 1 ? 'component' : 'components'}`
+}
+
 /** The main line of a reference range: its limits, or else its text. */
 export function referenceRangeText(r: ReferenceRange): string {
   return formatRange(r.low, r.high) || r.text?.trim() || ''
@@ -199,8 +251,32 @@ export function formatRelative(value: string | Date | undefined, now: Date | num
   let amount = (d.getTime() - Number(now)) / 1000
   if (Math.abs(amount) < 45) return 'just now'
   for (const [unit, size] of relativeSteps) {
-    if (Math.abs(amount) < size) return relativeFmt.format(Math.round(amount), unit)
+    // Compare the rounded amount, so 59.6 minutes reads "1 hour ago" rather
+    // than "60 minutes ago".
+    if (Math.abs(Math.round(amount)) < size) return relativeFmt.format(Math.round(amount), unit)
     amount /= size
   }
   return formatDateTime(d.toISOString())
+}
+
+/** The paging figures of a list response, all describeResults needs. */
+export interface ResultsPage {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+/**
+ * A short sentence for what a list now shows, for screen readers: "No
+ * matching patients.", "3 patients found." or "Showing 21 to 40 of 45
+ * observations, page 2 of 3.". Filtered lists say "found" and "matching".
+ */
+export function describeResults(p: ResultsPage, [one, many]: readonly [string, string], filtered = false): string {
+  if (p.total === 0) return filtered ? `No matching ${many}.` : `No ${many}.`
+  const noun = p.total === 1 ? one : many
+  if (p.totalPages <= 1) return `${p.total.toLocaleString()} ${noun}${filtered ? ' found' : ''}.`
+  const first = (p.page - 1) * p.limit + 1
+  const last = Math.min(p.page * p.limit, p.total)
+  return `Showing ${first.toLocaleString()} to ${last.toLocaleString()} of ${p.total.toLocaleString()} ${filtered ? 'matching ' : ''}${many}, page ${p.page} of ${p.totalPages}.`
 }

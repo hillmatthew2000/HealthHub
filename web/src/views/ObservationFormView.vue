@@ -21,6 +21,7 @@ import {
 import { usePatientNames } from '@/lib/patientNames'
 import { usePrint } from '@/lib/print'
 import { qs } from '@/lib/query'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -125,6 +126,9 @@ async function init(): Promise<void> {
 watch(() => props.id, () => void init(), { immediate: true })
 
 const err = (field: string) => fieldError(errors.value, field)
+// Fields are checked as the user leaves them, and all of them on save. A
+// description is enough without a code, so filling it settles the code.
+const checks = useFieldValidation(() => validateObservationForm(form.value), errors, { dependents: { 'code.text': ['code'] } })
 
 async function submit(): Promise<void> {
   submitError.value = null
@@ -184,25 +188,49 @@ const printPatientName = computed(() => {
   return p ? patientName(p) : patientNames.nameOf(id)
 })
 
-const backTo = computed(() =>
-  !isEdit.value && form.value.patientId && qs(route.query, 'patient') ? `/patients/${form.value.patientId}` : '/observations',
-)
+// While an existing observation loads, the header holds the space of its
+// status badge and buttons so the form does not move down when it arrives.
+const loadingRecord = computed(() => isEdit.value && !loaded.value && !loadError.value)
+const actionPlaceholders = computed(() => [
+  ...(auth.can('patients', 'read') ? ['w-24'] : []),
+  'w-21 max-sm:hidden',
+  ...(auth.can('observations', 'delete') ? ['w-24'] : []),
+])
+
+// A new observation started from a patient record goes back to that record,
+// named like every other back link, even if another patient is picked.
+const fromPatient = computed(() => {
+  const id = qs(route.query, 'patient')
+  return !isEdit.value && isUuid(id) ? id : ''
+})
+const backTo = computed(() => (fromPatient.value ? `/patients/${fromPatient.value}` : '/observations'))
+const backLabel = computed(() => {
+  if (!fromPatient.value) return 'Observations'
+  const p = patients.value.find((x) => x.id === fromPatient.value)
+  return p ? patientName(p) : 'Patient'
+})
 </script>
 
 <template>
   <div class="max-w-4xl">
     <RouterLink :to="backTo" class="back-link">
-      <AppIcon name="arrow-left" class="size-4" /> {{ backTo === '/observations' ? 'Observations' : 'Back to patient' }}
+      <AppIcon name="arrow-left" class="size-4" /> {{ backLabel }}
     </RouterLink>
     <p v-if="original" class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block">
       HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.
       <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
     </p>
-    <PageHeader :title="title" :description="readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
-      <template v-if="original" #eyebrow>
-        <div class="mb-1.5"><ObservationStatus :status="original.status" /></div>
+    <PageHeader :title="title" :description="loadError ? undefined : readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
+      <template v-if="original || loadingRecord" #eyebrow>
+        <div class="mb-1.5 flex h-5 items-center">
+          <ObservationStatus v-if="original" :status="original.status" />
+          <span v-else class="skeleton h-5 w-16 rounded-full" aria-hidden="true" />
+        </div>
       </template>
       <template #actions>
+        <template v-if="loadingRecord">
+          <div v-for="(w, i) in actionPlaceholders" :key="i" :class="['skeleton h-10 rounded-lg', w]" aria-hidden="true" />
+        </template>
         <RouterLink v-if="original && form.patientId && auth.can('patients', 'read')" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
         </RouterLink>
@@ -215,7 +243,7 @@ const backTo = computed(() =>
       </template>
     </PageHeader>
 
-    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="init" not-found="Observation not found" />
 
     <ObservationSummary
       v-else-if="loaded && readOnly && original"
@@ -224,36 +252,36 @@ const backTo = computed(() =>
       :can-open-patient="auth.can('patients', 'read')"
     />
 
-    <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
         <FormSection title="What was observed" description="A code, a description, or both.">
           <div class="grid gap-4 sm:grid-cols-6">
-            <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="For example http://loinc.org">
+            <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="Usually http://loinc.org for LOINC codes.">
               <input v-bind="attrs" v-model="form.codeSystem" class="input" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Code" :error="err('code')" class="sm:col-span-3" hint="Code or description is required.">
+            <FormField v-slot="{ attrs }" label="Code" :error="err('code')" field="code" class="sm:col-span-3" hint="Code or description is required.">
               <input v-bind="attrs" v-model="form.code" class="input font-mono" placeholder="8867-4" />
             </FormField>
             <FormField v-slot="{ attrs }" label="Display name" class="sm:col-span-3">
               <input v-bind="attrs" v-model="form.codeDisplay" class="input" placeholder="Heart rate" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Description" :error="err('code.text')" class="sm:col-span-3">
+            <FormField v-slot="{ attrs }" label="Description" :error="err('code.text')" field="code.text" class="sm:col-span-3">
               <input v-bind="attrs" v-model="form.codeText" class="input" maxlength="1000" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Category" :error="err('category')" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="Category" :error="err('category')" field="category" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.category" class="input">
                 <option value="">None</option>
                 <option v-for="c in CATEGORIES" :key="c.code" :value="c.code">{{ c.display }}</option>
               </select>
             </FormField>
-            <FormField v-slot="{ attrs }" label="Status" :error="err('status')" class="sm:col-span-2" required>
+            <FormField v-slot="{ attrs }" label="Status" :error="err('status')" field="status" class="sm:col-span-2" required>
               <select v-bind="attrs" v-model="form.status" class="input">
                 <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ titleCase(s) }}</option>
               </select>
             </FormField>
-            <FormField v-slot="{ attrs }" label="Effective" :error="err('effectiveDateTime')" class="sm:col-span-2" required>
+            <FormField v-slot="{ attrs }" label="Effective" :error="err('effectiveDateTime')" field="effectiveDateTime" class="sm:col-span-2" required>
               <input v-bind="attrs" v-model="form.effective" type="datetime-local" class="input" />
             </FormField>
           </div>
@@ -264,7 +292,7 @@ const backTo = computed(() =>
             v-if="!manualPatient && !readOnly"
             v-slot="{ attrs }"
             label="Patient"
-            :error="err('subject.reference')"
+            :error="err('subject.reference')" field="subject.reference"
             :hint="`Type to filter the ${patients.length} most recent active patients${patientTotal > patients.length ? ', or search everyone by exact family name, phone number, email or birth date (YYYY-MM-DD)' : ''}.`"
             required
           >
@@ -276,7 +304,7 @@ const backTo = computed(() =>
               :describedby="attrs['aria-describedby']"
             />
           </FormField>
-          <FormField v-else v-slot="{ attrs }" label="Patient ID" :error="err('subject.reference')" hint="The patient's UUID, shown on their record." required>
+          <FormField v-else v-slot="{ attrs }" label="Patient ID" :error="err('subject.reference')" field="subject.reference" hint="The patient's UUID, shown on their record." required>
             <input v-bind="attrs" v-model="form.patientId" class="input font-mono" />
           </FormField>
           <p v-if="!readOnly" class="text-muted mt-2 flex flex-wrap items-center gap-x-2 text-xs">
@@ -305,17 +333,17 @@ const backTo = computed(() =>
                   <option v-for="c in COMPARATORS" :key="c" :value="c">{{ c }}</option>
                 </select>
               </FormField>
-              <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" class="sm:col-span-1" required>
+              <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
                 <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
               </FormField>
-              <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2" hint="UCUM, for example mmol/L">
+              <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2" hint="A UCUM unit, such as mmol/L.">
                 <input v-bind="attrs" v-model="form.quantityUnit" class="input" />
               </FormField>
             </template>
-            <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" class="sm:col-span-4" required>
+            <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />
             </FormField>
-            <FormField v-else-if="form.valueType === 'integer'" v-slot="{ attrs }" label="Value" :error="err('valueInteger')" class="sm:col-span-2" required>
+            <FormField v-else-if="form.valueType === 'integer'" v-slot="{ attrs }" label="Value" :error="err('valueInteger')" field="valueInteger" class="sm:col-span-2" required>
               <input v-bind="attrs" v-model="form.valueInteger" class="input tabular-nums" inputmode="numeric" />
             </FormField>
             <FormField v-else-if="form.valueType === 'boolean'" v-slot="{ attrs }" label="Value" class="sm:col-span-2">
@@ -339,7 +367,7 @@ const backTo = computed(() =>
                 </option>
               </select>
             </FormField>
-            <FormField v-slot="{ attrs }" label="Note" :error="err('note')" class="sm:col-span-6">
+            <FormField v-slot="{ attrs }" label="Note" :error="err('note')" field="note" class="sm:col-span-6">
               <textarea v-bind="attrs" v-model="form.note" rows="3" class="input" />
             </FormField>
           </div>
@@ -362,7 +390,7 @@ const backTo = computed(() =>
         class="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-xl sm:border sm:shadow-lg dark:border-slate-800 dark:bg-slate-900/95"
       >
         <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <RouterLink :to="backTo" class="btn btn-secondary">Cancel</RouterLink>
+          <RouterLink :to="backTo" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
           <button type="submit" class="btn btn-primary" :disabled="saving">
             <Spinner v-if="saving" />
             {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Record observation' }}
@@ -391,6 +419,7 @@ const backTo = computed(() =>
       :open="confirmDelete"
       title="Delete observation?"
       confirm-label="Delete observation"
+      busy-label="Deleting..."
       danger
       :busy="deleting"
       :error="deleteError"

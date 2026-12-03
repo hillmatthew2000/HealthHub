@@ -11,12 +11,14 @@ const props = withDefaults(
     open: boolean
     title: string
     confirmLabel?: string
+    /** The confirm button's text while busy, such as "Deleting...". */
+    busyLabel?: string
     cancelLabel?: string
     danger?: boolean
     busy?: boolean
     error?: unknown
   }>(),
-  { confirmLabel: 'Confirm', cancelLabel: 'Cancel', danger: false, busy: false, error: undefined },
+  { confirmLabel: 'Confirm', busyLabel: 'Working...', cancelLabel: 'Cancel', danger: false, busy: false, error: undefined },
 )
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
@@ -66,7 +68,7 @@ function onCancel(e: Event): void {
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('cancel')">{{ cancelLabel }}</button>
       <button type="button" :class="['btn', danger ? 'btn-danger' : 'btn-primary']" :disabled="busy" @click="emit('confirm')">
         <Spinner v-if="busy" />
-        {{ busy ? 'Working...' : confirmLabel }}
+        {{ busy ? busyLabel : confirmLabel }}
       </button>
     </div>
   </dialog>

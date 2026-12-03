@@ -16,6 +16,7 @@ import {
   validatePatientForm,
   type PatientForm,
 } from '@/lib/patientForm'
+import { useFieldValidation } from '@/lib/fieldValidation'
 import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
@@ -42,29 +43,31 @@ const today = new Date().toISOString().slice(0, 10)
 const baseline = ref(snapshot(form.value))
 const { allowLeave } = useUnsavedChanges(() => loaded.value && snapshot(form.value) !== baseline.value)
 
-watch(
-  () => props.id,
-  async (id) => {
-    if (!id) {
-      form.value = emptyPatientForm()
-      baseline.value = snapshot(form.value)
-      loaded.value = true
-      return
-    }
-    loaded.value = false
-    try {
-      original.value = await api.patients.get(id)
-      form.value = patientToForm(original.value)
-      baseline.value = snapshot(form.value)
-      loaded.value = true
-    } catch (err) {
-      loadError.value = err
-    }
-  },
-  { immediate: true },
-)
+async function load(): Promise<void> {
+  const id = props.id
+  loadError.value = null
+  if (!id) {
+    form.value = emptyPatientForm()
+    baseline.value = snapshot(form.value)
+    loaded.value = true
+    return
+  }
+  loaded.value = false
+  try {
+    original.value = await api.patients.get(id)
+    form.value = patientToForm(original.value)
+    baseline.value = snapshot(form.value)
+    loaded.value = true
+  } catch (err) {
+    loadError.value = err
+  }
+}
+
+watch(() => props.id, load, { immediate: true })
 
 const err = (field: string) => fieldError(errors.value, field)
+// Fields are checked as the user leaves them, and all of them on save.
+const checks = useFieldValidation(() => validatePatientForm(form.value), errors)
 
 // Adding a contact or address focuses it; removing one moves focus to the
 // next row (or Add) and announces it, so keyboard users keep their place.
@@ -113,33 +116,33 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 <template>
   <div class="max-w-4xl">
     <RouterLink :to="cancelTo" class="back-link">
-      <AppIcon name="arrow-left" class="size-4" /> {{ isEdit ? 'Back to patient' : 'Patients' }}
+      <AppIcon name="arrow-left" class="size-4" /> {{ isEdit ? (original ? patientName(original) : 'Patient') : 'Patients' }}
     </RouterLink>
     <PageHeader
       :title="isEdit ? (original ? `Edit ${patientName(original)}` : 'Edit patient') : 'New patient'"
-      description="Fields marked * are required."
+      :description="loadError ? undefined : 'Fields marked * are required.'"
     />
 
-    <ProblemAlert v-if="loadError" :error="loadError" />
+    <ProblemAlert v-if="loadError" :error="loadError" :retry="load" not-found="Patient not found" />
 
-    <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @submit.prevent="submit">
+    <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" :title="isEdit ? 'Could not save the patient' : 'Could not create the patient'" />
 
       <FormSection title="Name" description="The name staff use to find and address the patient.">
         <div class="grid gap-4 sm:grid-cols-2">
-          <FormField v-slot="{ attrs }" label="Given names" :error="err('name[0].given')" hint="Separate multiple given names with spaces." required>
+          <FormField v-slot="{ attrs }" label="Given names" :error="err('name[0].given')" field="name[0].given" hint="Separate multiple given names with spaces." required>
             <input v-bind="attrs" v-model="form.given" class="input" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Family name" :error="err('name[0].family')" hint="Used for search, so spell it exactly." required>
+          <FormField v-slot="{ attrs }" label="Family name" :error="err('name[0].family')" field="name[0].family" hint="Used for search, so spell it exactly." required>
             <input v-bind="attrs" v-model="form.family" class="input" maxlength="200" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Prefix" :error="err('name[0].prefix')" hint="For example Dr or Ms.">
+          <FormField v-slot="{ attrs }" label="Prefix" :error="err('name[0].prefix')" field="name[0].prefix" hint="For example Dr or Ms.">
             <input v-bind="attrs" v-model="form.prefix" class="input" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Suffix" :error="err('name[0].suffix')">
+          <FormField v-slot="{ attrs }" label="Suffix" :error="err('name[0].suffix')" field="name[0].suffix">
             <input v-bind="attrs" v-model="form.suffix" class="input" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Name use" :error="err('name[0].use')">
+          <FormField v-slot="{ attrs }" label="Name use" :error="err('name[0].use')" field="name[0].use">
             <select v-bind="attrs" v-model="form.nameUse" class="input">
               <option value="">Not specified</option>
               <option v-for="u in NAME_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
@@ -153,13 +156,13 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 
       <FormSection title="Details">
         <div class="grid gap-4 sm:grid-cols-3">
-          <FormField v-slot="{ attrs }" label="Gender" :error="err('gender')" required>
+          <FormField v-slot="{ attrs }" label="Gender" :error="err('gender')" field="gender" required>
             <select v-bind="attrs" v-model="form.gender" class="input">
               <option value="" disabled>Select</option>
               <option v-for="g in GENDERS" :key="g" :value="g">{{ titleCase(g) }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Birth date" :error="err('birthDate')">
+          <FormField v-slot="{ attrs }" label="Birth date" :error="err('birthDate')" field="birthDate">
             <input v-bind="attrs" v-model="form.birthDate" type="date" class="input" :max="today" />
           </FormField>
           <div class="sm:pt-7">
@@ -188,21 +191,21 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           class="grid items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
         >
           <legend class="sr-only">Contact {{ i + 1 }}</legend>
-          <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" required>
+          <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" :field="`telecom[${i}].system`" required>
             <select v-bind="attrs" v-model="t.system" class="input">
               <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ titleCase(s) }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Value" :error="err(`telecom[${i}].value`)" required>
+          <FormField v-slot="{ attrs }" label="Value" :error="err(`telecom[${i}].value`)" :field="`telecom[${i}].value`" required>
             <input v-bind="attrs" v-model="t.value" class="input" maxlength="254" :type="t.system === 'email' ? 'email' : t.system === 'url' ? 'url' : 'text'" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Use" :error="err(`telecom[${i}].use`)">
+          <FormField v-slot="{ attrs }" label="Use" :error="err(`telecom[${i}].use`)" :field="`telecom[${i}].use`">
             <select v-bind="attrs" v-model="t.use" class="input">
               <option value="">Any</option>
               <option v-for="u in TELECOM_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Rank" :error="err(`telecom[${i}].rank`)">
+          <FormField v-slot="{ attrs }" label="Rank" :error="err(`telecom[${i}].rank`)" :field="`telecom[${i}].rank`">
             <input v-bind="attrs" v-model="t.rank" class="input" inputmode="numeric" />
           </FormField>
           <!-- Labelled on phones, where it sits under the fields; an icon beside them on wider screens. -->
@@ -233,13 +236,13 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
         >
           <legend class="sr-only">Address {{ i + 1 }}</legend>
           <div class="grid gap-3 sm:grid-cols-6">
-            <FormField :id="addresses.firstId(a)" v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" class="sm:col-span-2">
+            <FormField :id="addresses.firstId(a)" v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" :field="`address[${i}].use`" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.use" class="input">
                 <option value="">Any</option>
                 <option v-for="u in ADDRESS_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
               </select>
             </FormField>
-            <FormField v-slot="{ attrs }" label="Type" :error="err(`address[${i}].type`)" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="Type" :error="err(`address[${i}].type`)" :field="`address[${i}].type`" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.type" class="input">
                 <option value="">Any</option>
                 <option v-for="t in ADDRESS_TYPES" :key="t" :value="t">{{ titleCase(t) }}</option>
@@ -255,22 +258,22 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
                 <AppIcon name="trash" class="size-4" /> Remove address
               </button>
             </div>
-            <FormField v-slot="{ attrs }" label="Street lines" :error="err(`address[${i}].line`)" hint="One line per row, up to 5 lines." class="sm:col-span-6">
+            <FormField v-slot="{ attrs }" label="Street lines" :error="err(`address[${i}].line`)" :field="`address[${i}].line`" hint="One line per row, up to 5 lines." class="sm:col-span-6">
               <textarea v-bind="attrs" v-model="a.lines" rows="2" class="input" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="City" :error="err(`address[${i}].city`)" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="City" :error="err(`address[${i}].city`)" :field="`address[${i}].city`" class="sm:col-span-2">
               <input v-bind="attrs" v-model="a.city" class="input" maxlength="100" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="District" :error="err(`address[${i}].district`)" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="District" :error="err(`address[${i}].district`)" :field="`address[${i}].district`" class="sm:col-span-2">
               <input v-bind="attrs" v-model="a.district" class="input" maxlength="100" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="State" :error="err(`address[${i}].state`)" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="State" :error="err(`address[${i}].state`)" :field="`address[${i}].state`" class="sm:col-span-2">
               <input v-bind="attrs" v-model="a.state" class="input" maxlength="100" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Postal code" :error="err(`address[${i}].postalCode`)" class="sm:col-span-2">
+            <FormField v-slot="{ attrs }" label="Postal code" :error="err(`address[${i}].postalCode`)" :field="`address[${i}].postalCode`" class="sm:col-span-2">
               <input v-bind="attrs" v-model="a.postalCode" class="input" maxlength="20" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Country" :error="err(`address[${i}].country`)" class="sm:col-span-4">
+            <FormField v-slot="{ attrs }" label="Country" :error="err(`address[${i}].country`)" :field="`address[${i}].country`" class="sm:col-span-4">
               <input v-bind="attrs" v-model="a.country" class="input" maxlength="100" />
             </FormField>
           </div>
@@ -282,7 +285,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
         class="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-xl sm:border sm:shadow-lg dark:border-slate-800 dark:bg-slate-900/95"
       >
         <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <RouterLink :to="cancelTo" class="btn btn-secondary">Cancel</RouterLink>
+          <RouterLink :to="cancelTo" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
           <button type="submit" class="btn btn-primary" :disabled="saving">
             <Spinner v-if="saving" />
             {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create patient' }}

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { Observation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { isAbnormal, observationPatientId, observationTitle, observationValue, shortId, titleCase, userName } from '@/lib/format'
+import { isAbnormal, observationPatientId, observationListValue, observationTitle, shortId, titleCase, userName } from '@/lib/format'
 import { HEALTH_LABELS, useHealth } from '@/lib/health'
 import { usePatientNames } from '@/lib/patientNames'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
@@ -66,6 +66,32 @@ function statHint(s: Stat): string {
   if (s.key === 'users') return 'Including deactivated'
   return ''
 }
+
+/**
+ * What a screen reader says for a total's card: its name, its figure and the
+ * line under it, as one phrase. While the figure loads it says so, instead of
+ * a bare number or nothing.
+ */
+function statSummary(s: Stat): string {
+  if (s.error) return `${s.label}: unavailable`
+  if (s.value === null) return `${s.label}: loading`
+  const hint = statHint(s)
+  return `${s.label}: ${s.value.toLocaleString()}${hint ? `, ${hint.charAt(0).toLowerCase()}${hint.slice(1)}` : ''}`
+}
+
+const statsLoading = computed(() => stats.value.some((s) => s.value === null && !s.error))
+
+/**
+ * One polite message for the whole row of totals, instead of one per card:
+ * "Loading totals" while any is pending, then every figure once they have
+ * all arrived, so a screen reader hears them together, once.
+ */
+const statsStatus = computed(() => {
+  if (stats.value.length === 0) return ''
+  if (statsLoading.value) return 'Loading totals.'
+  const parts = stats.value.map((s) => (s.error ? `${s.label} unavailable` : `${s.label} ${s.value?.toLocaleString()}`))
+  return `Totals loaded. ${parts.join(', ')}.`
+})
 
 const activeShare = computed(() => {
   const total = statValue('patients')
@@ -201,11 +227,13 @@ onBeforeUnmount(health.stop)
     </div>
 
     <template v-else>
-      <section aria-label="Totals" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <p class="sr-only" role="status" data-stats-status>{{ statsStatus }}</p>
+      <section aria-label="Totals" :aria-busy="statsLoading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <RouterLink
           v-for="s in stats"
           :key="s.key"
           :to="s.to"
+          :aria-label="statSummary(s)"
           class="card group relative flex flex-col gap-3 p-5 transition hover:border-brand-300 hover:shadow-md dark:hover:border-brand-700"
         >
           <div class="flex items-start justify-between gap-3">
@@ -216,7 +244,7 @@ onBeforeUnmount(health.stop)
           </div>
           <p class="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
             <span v-if="s.error" class="text-base font-medium text-red-700 dark:text-red-400" :title="String(s.error)">Unavailable</span>
-            <span v-else-if="s.value === null" class="skeleton inline-block h-8 w-16 align-middle" aria-label="Loading" />
+            <span v-else-if="s.value === null" class="skeleton inline-block h-8 w-16 align-middle" aria-hidden="true" />
             <span v-else>{{ s.value.toLocaleString() }}</span>
           </p>
           <div v-if="s.key === 'active' && activeShare !== null" class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
@@ -240,7 +268,7 @@ onBeforeUnmount(health.stop)
               View all <AppIcon name="chevron-right" class="size-4" />
             </RouterLink>
           </div>
-          <div v-if="recentError" class="p-5"><ProblemAlert :error="recentError" :retry="loadRecent" /></div>
+          <ProblemAlert v-if="recentError" panel :error="recentError" :retry="loadRecent" />
           <ul v-else-if="loadingRecent" class="divide-y divide-slate-100 dark:divide-slate-800" aria-busy="true" aria-label="Loading observations">
             <li v-for="i in 5" :key="i" class="flex items-center gap-4 px-5 py-4">
               <div class="flex-1 space-y-2">
@@ -253,7 +281,7 @@ onBeforeUnmount(health.stop)
           <EmptyState v-else-if="recent.length === 0" title="No observations yet" icon="beaker">
             Results recorded for patients appear here.
             <template v-if="auth.can('observations', 'create')" #actions>
-              <RouterLink to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> Record an observation</RouterLink>
+              <RouterLink to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New observation</RouterLink>
             </template>
           </EmptyState>
           <ul v-else class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -270,7 +298,10 @@ onBeforeUnmount(health.stop)
                   </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <span class="font-mono text-sm text-slate-800 tabular-nums dark:text-slate-100">{{ observationValue(o) || 'No value' }}</span>
+                  <span v-if="observationListValue(o)" class="font-mono text-sm text-slate-800 tabular-nums dark:text-slate-100">{{
+                    observationListValue(o)
+                  }}</span>
+                  <span v-else class="text-muted text-sm">No value</span>
                   <StatusBadge v-if="isAbnormal(o)" tone="danger">Abnormal</StatusBadge>
                   <ObservationStatus :status="o.status" />
                 </div>

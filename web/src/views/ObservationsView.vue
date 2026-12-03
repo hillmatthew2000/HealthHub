@@ -8,10 +8,12 @@ import { useAuthStore } from '@/stores/auth'
 import { observationPatientId, titleCase } from '@/lib/format'
 import { CATEGORIES } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
-import { compactQuery, qint, qs } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -71,19 +73,26 @@ function validate(): boolean {
 }
 
 function apply(extra: Record<string, string | number | undefined> = {}): void {
-  if (!validate()) return
-  void router.replace({
-    query: compactQuery({
+  if (!validate()) {
+    void focusFirstInvalid(document.getElementById('observation-filters') ?? document)
+    return
+  }
+  void replaceQuery(
+    router,
+    compactQuery({
       ...Object.fromEntries(keys.map((k) => [k, filters[k].trim()])),
       limit: limit.value === 20 ? undefined : limit.value,
       ...extra,
     }),
-  })
+  )
 }
 
 function clear(): void {
   for (const k of keys) filters[k] = ''
   apply()
+  // Clear goes once nothing is filtered: move to the filters, or on phones
+  // to the button that opens them.
+  focusFirstVisible('#f-status', '[aria-controls="observation-filters"]')
 }
 
 watch(
@@ -128,7 +137,10 @@ watch(
       novalidate
       @submit.prevent="apply()"
     >
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <!-- Two rows of four on wide screens, the actions closing the second
+           row level with the inputs; two columns on tablets, one on phones.
+           Six in a row clipped the Code placeholder and the dates on laptops. -->
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <label for="f-status" class="label">Status</label>
           <select id="f-status" v-model="filters.status" class="input">
@@ -146,6 +158,18 @@ watch(
         <div>
           <label for="f-code" class="label">Code</label>
           <input id="f-code" v-model="filters.code" class="input" placeholder="8867-4 or system|code" />
+        </div>
+        <div>
+          <label for="f-patient" class="label">Patient ID</label>
+          <input
+            id="f-patient"
+            v-model="filters.patient"
+            class="input font-mono"
+            placeholder="UUID"
+            :aria-invalid="localErrors.patient ? 'true' : undefined"
+            :aria-describedby="localErrors.patient ? 'f-patient-err' : undefined"
+          />
+          <p v-if="localErrors.patient" id="f-patient-err" class="field-error">Patient ID {{ localErrors.patient }}</p>
         </div>
         <div>
           <label for="f-from" class="label">From</label>
@@ -171,29 +195,18 @@ watch(
           />
           <p v-if="localErrors.to" id="f-to-err" class="field-error">To {{ localErrors.to }}</p>
         </div>
-        <div>
-          <label for="f-patient" class="label">Patient ID</label>
-          <input
-            id="f-patient"
-            v-model="filters.patient"
-            class="input font-mono"
-            placeholder="UUID"
-            :aria-invalid="localErrors.patient ? 'true' : undefined"
-            :aria-describedby="localErrors.patient ? 'f-patient-err' : undefined"
-          />
-          <p v-if="localErrors.patient" id="f-patient-err" class="field-error">Patient ID {{ localErrors.patient }}</p>
+        <div class="form-actions max-xl:mt-1 sm:col-span-2 xl:pt-6.5">
+          <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
+          <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
         </div>
-      </div>
-      <div class="form-actions mt-4">
-        <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
-        <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
       </div>
     </form>
 
+    <ListStatus :page="page" :loading="loading" :noun="['observation', 'observations']" :filtered="hasFilters" />
     <div class="table-card">
-      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
-        <ObservationTable :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
+        <ObservationTable v-if="page?.data.length !== 0" :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
         <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
           <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
           <template v-else>Results recorded for patients appear here.</template>

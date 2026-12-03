@@ -204,3 +204,66 @@ describe('observation form reference ranges and components', () => {
     expect(components.querySelector('[aria-label="Remove component 1, Systolic blood pressure"]')).toBeTruthy()
   })
 })
+
+describe('observation page while it loads', () => {
+  it('holds the status badge and the buttons this role will see, then swaps in the real ones', async () => {
+    let answer: (o: Observation) => void = () => {}
+    vi.spyOn(api.observations, 'get').mockReturnValue(new Promise((r) => (answer = r)))
+    const el = await open(['admin'])
+    const header = el.querySelector('header')!
+    // The eyebrow row has a fixed height, so the badge arriving moves nothing.
+    const eyebrow = header.querySelector('[class~="mb-1.5"]')!
+    expect(eyebrow.className).toContain('h-5')
+    expect(eyebrow.querySelector('.skeleton')!.getAttribute('aria-hidden')).toBe('true')
+    // Patient, Print (not on phones) and Delete.
+    const placeholders = [...header.querySelectorAll('.skeleton.h-10')]
+    expect(placeholders).toHaveLength(3)
+    expect(placeholders[1]!.className).toContain('max-sm:hidden')
+
+    answer(observation)
+    await flush()
+    await flush()
+    expect(header.querySelector('.skeleton')).toBeNull()
+    expect(eyebrow.textContent).toContain('Final')
+    expect(byText(header, 'button', 'Delete')).toBeTruthy()
+  })
+
+  it('holds no Delete placeholder for a read only role', async () => {
+    vi.spyOn(api.observations, 'get').mockReturnValue(new Promise(() => {}))
+    const el = await open(['nurse'])
+    expect(el.querySelectorAll('header .skeleton.h-10')).toHaveLength(2)
+  })
+})
+
+describe('new observation back link', () => {
+  async function openNew(query: string) {
+    const Shell = { render: () => h(RouterView) }
+    mounted = await mount(Shell, {}, {}, [
+      { path: '/', component: { render: () => null } },
+      { path: '/observations', component: { render: () => null } },
+      { path: '/observations/new', component: ObservationFormView },
+      { path: '/patients/:id', component: { render: () => null } },
+    ])
+    useAuthStore().applySession({
+      token: 't',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      user: { id: 'u1', email: 'a@example.com', firstName: 'Avery', lastName: 'Admin', roles: ['admin'], active: true, createdAt: '' },
+    })
+    await mounted.router.push(`/observations/new${query}`)
+    await flush()
+    await flush()
+    return mounted.el.querySelector<HTMLAnchorElement>('a.back-link')!
+  }
+
+  it('names the patient it came from, like every other back link names its page', async () => {
+    const link = await openNew(`?patient=${PID}`)
+    expect(link.textContent!.trim()).toBe('Jane Doe')
+    expect(link.getAttribute('href')).toBe(`/patients/${PID}`)
+  })
+
+  it('goes back to Observations otherwise', async () => {
+    const link = await openNew('')
+    expect(link.textContent!.trim()).toBe('Observations')
+    expect(link.getAttribute('href')).toBe('/observations')
+  })
+})

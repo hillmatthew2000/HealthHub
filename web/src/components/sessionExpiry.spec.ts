@@ -5,6 +5,8 @@ import { api } from '@/api'
 import type { AuthResponse } from '@/api/types'
 import { IDLE_LIMIT_MS, SESSION_KEY, useAuthStore } from '@/stores/auth'
 import { formatCountdown } from '@/lib/sessionExpiry'
+import { formatTime } from '@/lib/format'
+import { useToastStore } from '@/stores/toast'
 import { leavePromptOpen, resetUnsavedChanges, resolveLeave, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import SessionExpiryDialog from './SessionExpiryDialog.vue'
@@ -103,6 +105,11 @@ describe('session expiry warning', () => {
     expect(useAuthStore().token).toBe('t2')
     expect(dialog().open).toBe(false)
     expect(document.title).toBe('Patients · HealthHub')
+    // A notice confirms it, with the new end time.
+    const toasts = useToastStore().toasts
+    const notice = toasts[toasts.length - 1]!
+    expect(notice.kind).toBe('success')
+    expect(notice.message).toBe(`You are still signed in. Your session now runs until ${formatTime(useAuthStore().expiresAt!)} and renews while you are active.`)
   })
 
   it('treats Escape as staying signed in', async () => {
@@ -123,6 +130,7 @@ describe('session expiry warning', () => {
     await advance(0)
     expect(dialog().open).toBe(true)
     expect(dialog().textContent).toContain('Could not keep you signed in')
+    expect(useToastStore().toasts).toHaveLength(0)
   })
 
   it('mentions unsaved changes and asks before a sign out discards them', async () => {

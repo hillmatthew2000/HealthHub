@@ -10,6 +10,7 @@ import HealthBadge from '@/components/HealthBadge.vue'
 import SessionExpiryDialog from '@/components/SessionExpiryDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UnsavedChangesDialog from '@/components/UnsavedChangesDialog.vue'
+import { isQuietNavigation } from '@/lib/query'
 import { confirmDiscard } from '@/lib/unsavedChanges'
 
 const auth = useAuthStore()
@@ -55,13 +56,34 @@ const displayName = computed(() => userName(auth.user ?? undefined))
 const roleText = computed(() => auth.roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') || 'No roles assigned')
 
 // Move focus to the page heading after navigation so screen readers announce
-// the new page, and close the mobile menu.
+// the new page, and close the mobile menu. Record pages draw their heading
+// only once the record loads, so keep looking for a while, but only while
+// focus stays where the navigation left it: never take it back from
+// somewhere the user has since moved it. Applying filters or changing page
+// on a list is not a new page: focus stays on the control the user pressed,
+// and the list announces its results itself.
+const TITLE_WAIT_MS = 10_000
+const TITLE_POLL_MS = 100
+
+function focusTitle(path: string, left: Element | null, waited: number): void {
+  if (route.fullPath !== path) return
+  const active = document.activeElement
+  if (waited > 0 && active !== left && active !== document.body) return
+  const title = document.getElementById('page-title')
+  if (title) {
+    title.focus({ preventScroll: true })
+    return
+  }
+  if (waited < TITLE_WAIT_MS) setTimeout(() => focusTitle(path, left, waited + TITLE_POLL_MS), TITLE_POLL_MS)
+}
+
 watch(
   () => route.fullPath,
-  async () => {
+  async (path) => {
     mobileOpen.value = false
+    if (isQuietNavigation(path)) return
     await nextTick()
-    setTimeout(() => document.getElementById('page-title')?.focus({ preventScroll: true }), 50)
+    setTimeout(() => focusTitle(path, document.activeElement, 0), 50)
   },
 )
 

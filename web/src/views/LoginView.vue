@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { safeRedirect } from '@/router'
-import { isEmail } from '@/lib/validation'
+import { useFieldValidation } from '@/lib/fieldValidation'
+import { focusFirstInvalid } from '@/lib/formErrors'
+import { type Errors, hasErrors, isEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import FormField from '@/components/FormField.vue'
 import HealthBadge from '@/components/HealthBadge.vue'
@@ -17,7 +19,17 @@ const route = useRoute()
 const router = useRouter()
 
 const form = reactive({ email: '', password: '' })
-const errors = reactive<{ email?: string; password?: string }>({})
+const errors = ref<Errors>({})
+
+function validate(): Errors {
+  const e: Errors = {}
+  if (!form.email.trim()) e.email = 'is required'
+  else if (!isEmail(form.email)) e.email = 'must be a valid email address'
+  if (!form.password) e.password = 'is required'
+  return e
+}
+// Checked as the user leaves each field, and both on Sign in.
+const checks = useFieldValidation(validate, errors)
 const busy = ref(false)
 const error = ref<unknown>(null)
 
@@ -42,11 +54,9 @@ const features = [
 ] as const
 
 async function submit(): Promise<void> {
-  errors.email = !form.email.trim() ? 'is required' : !isEmail(form.email) ? 'must be a valid email address' : undefined
-  errors.password = !form.password ? 'is required' : undefined
-  if (errors.email || errors.password) {
-    await nextTick()
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  errors.value = validate()
+  if (hasErrors(errors.value)) {
+    await focusFirstInvalid()
     return
   }
   busy.value = true
@@ -139,12 +149,12 @@ async function submit(): Promise<void> {
             {{ notice }}
           </p>
 
-          <form class="mt-6 space-y-4" novalidate :aria-busy="busy" @submit.prevent="submit">
+          <form class="mt-6 space-y-4" novalidate :aria-busy="busy" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
             <ProblemAlert :error="error" :title="error ? 'Sign in failed' : undefined" />
-            <FormField v-slot="{ attrs }" label="Email" :error="errors.email" required>
+            <FormField v-slot="{ attrs }" label="Email" :error="errors.email" field="email" required>
               <input v-bind="attrs" v-model="form.email" type="email" autocomplete="username" class="input" maxlength="254" inputmode="email" />
             </FormField>
-            <FormField v-slot="{ attrs }" label="Password" :error="errors.password" required>
+            <FormField v-slot="{ attrs }" label="Password" :error="errors.password" field="password" required>
               <PasswordInput v-bind="attrs" v-model="form.password" autocomplete="current-password" maxlength="1024" />
             </FormField>
             <button type="submit" class="btn btn-primary w-full" :disabled="busy">

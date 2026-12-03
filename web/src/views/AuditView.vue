@@ -5,10 +5,12 @@ import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
 import { shortId, titleCase, userName } from '@/lib/format'
-import { compactQuery, qint, qs } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
@@ -79,25 +81,34 @@ function validate(): boolean {
 }
 
 function apply(extra: Record<string, string | number | undefined> = {}): void {
-  if (!validate()) return
-  void router.replace({
-    query: compactQuery({
+  if (!validate()) {
+    void focusFirstInvalid(document.getElementById('audit-filters') ?? document)
+    return
+  }
+  void replaceQuery(
+    router,
+    compactQuery({
       ...Object.fromEntries(keys.map((k) => [k, filters[k].trim()])),
       limit: limit.value === 50 ? undefined : limit.value,
       ...extra,
     }),
-  })
+  )
 }
 
 function filterBy(key: 'actor' | 'resource', value: string | undefined): void {
   if (!value) return
   filters[key] = value
   apply()
+  // The row may not survive the new results: show the filter it set instead.
+  focusFirstVisible(key === 'actor' ? '#a-actor' : '#a-resource', '[aria-controls="audit-filters"]')
 }
 
 function clear(): void {
   for (const k of keys) filters[k] = ''
   apply()
+  // Clear goes once nothing is filtered: move to the filters, or on phones
+  // to the button that opens them.
+  focusFirstVisible('#a-actor', '[aria-controls="audit-filters"]')
 }
 
 function resourceLink(type: string, id: string): string | undefined {
@@ -144,7 +155,11 @@ onMounted(() => void loadUsers())
       novalidate
       @submit.prevent="apply()"
     >
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <!-- The same grid as the observation filters: two rows of three on wide
+           screens with the actions closing the second row level with the
+           inputs, two columns on tablets and laptops, one on phones. Five in
+           a row clipped the dates at 1024 pixels. -->
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div>
           <label for="a-actor" class="label">Actor</label>
           <select v-if="users.size" id="a-actor" v-model="filters.actor" class="input">
@@ -205,17 +220,18 @@ onMounted(() => void loadUsers())
           />
           <p v-if="localErrors.to" id="a-to-err" class="field-error">To {{ localErrors.to }}</p>
         </div>
-      </div>
-      <div class="form-actions mt-4">
-        <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
-        <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
+        <div class="form-actions max-sm:mt-1 sm:pt-6.5">
+          <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
+          <button type="submit" class="btn btn-primary"><AppIcon name="filter" class="size-4" /> Apply filters</button>
+        </div>
       </div>
     </form>
 
+    <ListStatus :page="page" :loading="loading" :noun="['audit event', 'audit events']" :filtered="hasFilters" />
     <div class="table-card">
-      <div v-if="error && !page" class="p-5"><ProblemAlert :error="error" :retry="load" /></div>
+      <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
-        <div class="table-scroll">
+        <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
             <thead role="rowgroup">
@@ -240,7 +256,7 @@ onMounted(() => void loadUsers())
                     :title="'Show only events by ' + (users.get(e.actorId) ? userName(users.get(e.actorId)) : e.actorId)"
                     @click="filterBy('actor', e.actorId)"
                   >
-                    {{ users.get(e.actorId) ? userName(users.get(e.actorId)) : shortId(e.actorId) }}
+                    <span class="sr-only">Show only events by </span>{{ users.get(e.actorId) ? userName(users.get(e.actorId)) : shortId(e.actorId) }}
                   </button>
                   <span v-else class="text-muted">Anonymous</span>
                 </td>

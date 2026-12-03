@@ -11,8 +11,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
@@ -32,12 +34,24 @@ const obsError = ref<unknown>(null)
 const obsLoading = ref(false)
 const obsPage = ref(1)
 const obsLimit = ref(20)
+// How many observations the patient has, shown on the tab before it is
+// opened. Null while unknown; the tab then shows no count.
+const obsCount = ref<number | null>(null)
+const countPending = ref(false)
 
 const confirmDelete = ref(false)
 const deleting = ref(false)
 const deleteError = ref<unknown>(null)
 
 const canObservations = computed(() => auth.can('observations', 'read'))
+// Placeholders for the header buttons this role will see, sized like them,
+// so the tabs and cards do not move down when the record arrives.
+const actionPlaceholders = computed(() => [
+  ...(auth.can('observations', 'create') ? ['w-20 sm:w-40'] : []),
+  ...(auth.can('patients', 'update') ? ['w-20'] : []),
+  'w-21 max-sm:hidden',
+  ...(auth.can('patients', 'delete') ? ['w-24'] : []),
+])
 const { printedAt, print } = usePrint()
 
 async function load(): Promise<void> {
@@ -56,6 +70,7 @@ async function loadObservations(): Promise<void> {
   obsError.value = null
   try {
     obs.value = await api.patients.observations(props.id, { page: obsPage.value, limit: obsLimit.value })
+    obsCount.value = obs.value.total
   } catch (err) {
     obsError.value = err
   } finally {
@@ -63,11 +78,29 @@ async function loadObservations(): Promise<void> {
   }
 }
 
+// The list endpoint reports the total with any page, so asking for a page of
+// one is a cheap count. A failure only leaves the count off the tab.
+async function loadCount(): Promise<void> {
+  if (!canObservations.value) return
+  const id = props.id
+  countPending.value = true
+  try {
+    const page = await api.patients.observations(id, { limit: 1 })
+    if (id === props.id && obsCount.value === null) obsCount.value = page.total
+  } catch {
+    // The tab still works without a count.
+  } finally {
+    if (id === props.id) countPending.value = false
+  }
+}
+
 watch(() => props.id, () => {
   tab.value = 'overview'
   obs.value = null
+  obsCount.value = null
   obsPage.value = 1
   void load()
+  void loadCount()
 }, { immediate: true })
 
 watch([tab, obsPage, obsLimit], () => {
@@ -103,7 +136,7 @@ function onTabKey(e: KeyboardEvent): void {
 
     <template v-if="error">
       <h1 id="page-title" tabindex="-1" class="sr-only">Patient</h1>
-      <ProblemAlert :error="error" :retry="load" />
+      <ProblemAlert :error="error" :retry="load" not-found="Patient not found" />
     </template>
 
     <template v-else-if="patient">
@@ -125,7 +158,10 @@ function onTabKey(e: KeyboardEvent): void {
             :to="{ path: '/observations/new', query: { patient: patient.id } }"
             class="btn btn-primary"
           >
-            <AppIcon name="plus" class="size-4" /> Observation
+            <!-- "New observation", as on every other page. Phones show "New"
+                 so the header buttons stay on one row at 360 pixels; the
+                 rest of the name stays for screen readers and voice control. -->
+            <AppIcon name="plus" class="size-4" /> <span>New<span class="max-sm:sr-only"> observation</span></span>
           </RouterLink>
           <RouterLink v-if="auth.can('patients', 'update')" :to="`/patients/${patient.id}/edit`" class="btn btn-secondary">
             <AppIcon name="pencil" class="size-4" /> Edit
@@ -174,10 +210,11 @@ function onTabKey(e: KeyboardEvent): void {
           @click="tab = 'observations'"
         >
           Observations<span
-            v-if="obs"
+            v-if="obsCount !== null"
             class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300"
-            >{{ obs.total }}</span
-          >
+            data-count
+            ><span class="sr-only"> (</span>{{ obsCount }}<span class="sr-only">)</span></span
+          ><span v-else-if="countPending" class="skeleton ml-1.5 inline-block h-4 w-5 align-middle" aria-hidden="true" />
         </button>
       </div>
 
@@ -237,7 +274,7 @@ function onTabKey(e: KeyboardEvent): void {
             <div>
               <dt class="term">Patient ID</dt>
               <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-all select-all">{{ patient.id }}</span>
+                <span class="min-w-0 font-mono text-xs break-words select-all">{{ patient.id }}</span>
                 <CopyButton :value="patient.id" label="Copy patient ID" />
               </dd>
             </div>
@@ -262,15 +299,16 @@ function onTabKey(e: KeyboardEvent): void {
         class="print:mt-6"
       >
         <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
+        <ListStatus :page="obs" :loading="obsLoading" :noun="['observation', 'observations']" />
         <div class="table-card">
-          <div v-if="obsError" class="p-5"><ProblemAlert :error="obsError" :retry="loadObservations" /></div>
+          <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>
-            <ObservationTable :observations="obs?.data ?? []" :loading="obsLoading" />
-            <EmptyState v-if="obs && obs.data.length === 0" title="No observations" icon="beaker">
-              Nothing has been recorded for this patient yet.
+            <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
+            <EmptyState v-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
+              Results recorded for {{ patientName(patient) }} appear here.
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
-                  <AppIcon name="plus" class="size-4" /> Record an observation
+                  <AppIcon name="plus" class="size-4" /> New observation
                 </RouterLink>
               </template>
             </EmptyState>
@@ -291,6 +329,7 @@ function onTabKey(e: KeyboardEvent): void {
         :open="confirmDelete"
         title="Delete patient?"
         confirm-label="Delete patient"
+        busy-label="Deleting..."
         danger
         :busy="deleting"
         :error="deleteError"
@@ -302,13 +341,10 @@ function onTabKey(e: KeyboardEvent): void {
     </template>
 
     <div v-else aria-busy="true" aria-label="Loading patient">
-      <div class="mb-6 space-y-3">
-        <div class="skeleton h-5 w-40" />
-        <div class="skeleton h-8 w-64" />
-      </div>
-      <div class="mb-6 flex gap-4 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <div class="skeleton h-5 w-20" />
-        <div class="skeleton h-5 w-28" />
+      <PageHeaderSkeleton eyebrow :actions="actionPlaceholders" />
+      <div class="mb-6 flex gap-1 border-b border-slate-200 dark:border-slate-800" data-tabs-skeleton>
+        <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
+        <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
       <div class="grid gap-6 lg:grid-cols-3">
         <div class="card space-y-4 p-5 lg:col-span-2">

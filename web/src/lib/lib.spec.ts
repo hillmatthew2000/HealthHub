@@ -15,11 +15,15 @@ import {
 } from './observationForm'
 import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from './validation'
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
+import { describeGivenFamily, givenFamilySearch, matchesGivenNames } from './patientSearch'
 import {
+  dateTimeParts,
+  formatDateTime,
   formatRange,
   formatRelative,
   formatValue,
   isAbnormal,
+  observationListValue,
   observationValue,
   patientName,
   referenceRangeQualifiers,
@@ -372,6 +376,20 @@ describe('change email form', () => {
   })
 })
 
+describe('dateTimeParts', () => {
+  it('splits a date and time so a narrow cell wraps between them', () => {
+    const value = '2026-11-30T10:00:00Z'
+    const parts = dateTimeParts(value)!
+    expect(parts.date.endsWith(',')).toBe(true)
+    expect(`${parts.date} ${parts.time}`).toBe(formatDateTime(value))
+  })
+
+  it('returns nothing for missing and unreadable values', () => {
+    expect(dateTimeParts(undefined)).toBeUndefined()
+    expect(dateTimeParts('not a date')).toBeUndefined()
+  })
+})
+
 describe('formatRelative', () => {
   const now = new Date('2026-12-01T12:00:00Z')
 
@@ -384,6 +402,10 @@ describe('formatRelative', () => {
     ['2026-09-01T12:00:00Z', '3 months ago'],
     ['2024-12-01T12:00:00Z', '2 years ago'],
     ['2026-12-01T15:00:00Z', 'in 3 hours'],
+    // Amounts that round up to the next unit read in that unit.
+    ['2026-12-01T11:00:25Z', '1 hour ago'],
+    ['2026-12-01T12:59:40Z', 'in 1 hour'],
+    ['2026-11-30T12:20:00Z', 'yesterday'],
   ])('%s is %s', (value, expected) => {
     expect(formatRelative(value, now)).toBe(expected)
   })
@@ -427,5 +449,61 @@ describe('observation values and reference ranges', () => {
     expect(referenceRangeQualifiers(range)).toEqual(['Normal range', 'Female', 'Age 18 to 65 years', 'Adult reference'])
     expect(referenceRangeText({ text: 'Negative' })).toBe('Negative')
     expect(referenceRangeQualifiers({ text: 'Negative' })).toEqual([])
+  })
+})
+
+describe('observationListValue', () => {
+  const comp = (code: string, value: number, unit = 'mm[Hg]'): ObservationComponent => ({
+    code: { coding: [{ system: 'http://loinc.org', code }] },
+    valueQuantity: { value, unit },
+  })
+  const panel = (component: ObservationComponent[]): Observation => ({ ...observation, valueQuantity: undefined, component })
+
+  it('uses the observation value when it has one', () => {
+    expect(observationListValue(observation)).toBe('7.2 mmol/L')
+  })
+
+  it('reads a blood pressure panel as systolic over diastolic', () => {
+    expect(observationListValue(panel([comp('8480-6', 142), comp('8462-4', 84), comp('8867-4', 76, '/min')]))).toBe('142/84 mm[Hg]')
+  })
+
+  it('counts the components of any other panel', () => {
+    expect(observationListValue(panel([comp('8480-6', 142), comp('8867-4', 76, '/min')]))).toBe('2 components')
+    expect(observationListValue(panel([comp('8480-6', 142, 'mm[Hg]'), comp('8462-4', 11, 'kPa')]))).toBe('2 components')
+    expect(observationListValue(panel([comp('8867-4', 76, '/min')]))).toBe('1 component')
+  })
+
+  it('is empty when nothing has a value', () => {
+    expect(observationListValue(panel([]))).toBe('')
+    expect(observationListValue(panel([{ code: { text: 'Pending' }, dataAbsentReason: { text: 'Not performed' } }]))).toBe('')
+  })
+})
+
+describe('given and family name search', () => {
+  it('reads several words as given names then a family name', () => {
+    expect(givenFamilySearch('  Anna   Maria Berg ')).toEqual({ family: 'Berg', given: ['Anna', 'Maria'] })
+    expect(givenFamilySearch('Anna van der Berg')).toEqual({ family: 'Berg', given: ['Anna', 'van', 'der'] })
+  })
+
+  it('does not apply to one word, contacts, dates or a trailing initial', () => {
+    for (const q of ['', 'Berg', 'Anna 1984', 'anna@example.com x', 'Anna B']) expect(givenFamilySearch(q)).toBeNull()
+  })
+
+  it('matches given names by prefix, in any order, not case sensitive', () => {
+    const p = { name: [{ given: ['Anna', 'Maria'], family: 'Berg' }, { given: ['Annie'], family: 'Berg', use: 'nickname' as const }] }
+    expect(matchesGivenNames(p, ['anna'])).toBe(true)
+    expect(matchesGivenNames(p, ['MAR', 'ann'])).toBe(true)
+    expect(matchesGivenNames(p, ['annie'])).toBe(true)
+    // Both words must match the same name entry.
+    expect(matchesGivenNames(p, ['annie', 'maria'])).toBe(false)
+    expect(matchesGivenNames(p, ['erik'])).toBe(false)
+    expect(matchesGivenNames({ name: [{ given: ['Mary Ann'], family: 'Lee' }] }, ['ann'])).toBe(true)
+    expect(matchesGivenNames({ name: [] }, ['ann'])).toBe(false)
+    expect(matchesGivenNames({ name: [] }, [])).toBe(true)
+  })
+
+  it('describes the search', () => {
+    expect(describeGivenFamily({ family: 'Berg', given: ['Anna'] })).toBe('the family name "Berg" and a given name starting "Anna"')
+    expect(describeGivenFamily({ family: 'Berg', given: ['Anna', 'M'] })).toBe('the family name "Berg" and given names starting "Anna M"')
   })
 })
