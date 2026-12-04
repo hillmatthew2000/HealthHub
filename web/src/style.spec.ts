@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import css from './style.css?inline'
+import loginView from './views/LoginView.vue?raw'
 import { contrast, resolve, ruleColors } from './test/styles'
 
 // The compiled stylesheet, checked for the contrast of the edges and rings
@@ -49,5 +50,15 @@ describe('stylesheet contrast', () => {
   it('takes the light field edge from its named theme colour', () => {
     expect(ruleColors(css, '.input').light['border-color']).toBe('var(--color-field-edge)')
     expect(ruleColors(css, '.input').dark['border-color']).toBe('var(--color-slate-500)')
+  })
+
+  it("keeps the login panel's secondary text 4.5:1 where its gradient is lightest", () => {
+    // The panel runs from brand-700 to slate-900; its smaller text was
+    // brand-100 at 80% opacity, 4.3:1 on brand-700.
+    const classes = [...loginView.matchAll(/class="([^"]*text-brand-100[^"]*)"/g)].map((m) => m[1]!)
+    expect(classes.length).toBeGreaterThan(0)
+    for (const c of classes) expect(c.split(/\s+/)).toContain('text-brand-100')
+    expect(loginView).toContain('from-brand-700')
+    expect(contrast(resolve(css, 'var(--color-brand-100)'), resolve(css, 'var(--color-brand-700)'))).toBeGreaterThanOrEqual(4.5)
   })
 })
