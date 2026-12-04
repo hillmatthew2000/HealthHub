@@ -27,8 +27,14 @@ export function rowKey(row: object): number {
  * firstId(row) and bind :ref="setAddButton" on the list's Add button. Adding focuses
  * the new row; removing focuses the row that took its place, else the one
  * before, else Add, and announces the removal through `announce`.
+ * onRemoved hears the index of each row removed, so a form can move its
+ * row errors up with the rows (useFieldValidation's rowRemoved).
  */
-export function useEditableRows<T extends object>(rows: () => T[], name: (row: T, index: number) => string) {
+export function useEditableRows<T extends object>(
+  rows: () => T[],
+  name: (row: T, index: number) => string,
+  onRemoved?: (index: number) => void,
+) {
   const uid = useId()
   const firstId = (row: T) => `row-${uid}-${rowKey(row)}`
   let addButton: HTMLElement | null = null
@@ -50,6 +56,7 @@ export function useEditableRows<T extends object>(rows: () => T[], name: (row: T
     if (!removed) return
     const label = name(removed, index)
     list.splice(index, 1)
+    onRemoved?.(index)
     announce.value = `${label} removed.`
     await nextTick()
     const after = rows()

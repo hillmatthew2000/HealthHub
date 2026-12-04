@@ -100,7 +100,7 @@ async function submit(): Promise<void> {
         </div>
         <div>
           <p class="text-lg leading-tight font-semibold">HealthHub</p>
-          <p class="text-sm leading-tight text-brand-100/80">Clinical records</p>
+          <p class="text-sm leading-tight text-brand-100">Clinical records</p>
         </div>
       </div>
 
@@ -115,7 +115,7 @@ async function submit(): Promise<void> {
             </span>
             <span>
               <span class="block font-medium">{{ f.title }}</span>
-              <span class="block text-sm text-brand-100/80">{{ f.text }}</span>
+              <span class="block text-sm text-brand-100">{{ f.text }}</span>
             </span>
           </li>
         </ul>

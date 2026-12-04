@@ -18,7 +18,7 @@ function toggle(r: Role, on: boolean): void {
 <template>
   <fieldset :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : hint ? hintId : undefined">
     <legend class="label">Roles</legend>
-    <div class="grid gap-2 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <label v-for="r in ROLES" :key="r" class="choice">
         <input type="checkbox" class="checkbox mt-0.5" :checked="model.includes(r)" @change="toggle(r, ($event.target as HTMLInputElement).checked)" />
         <span>

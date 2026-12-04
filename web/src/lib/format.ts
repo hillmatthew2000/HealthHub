@@ -274,9 +274,32 @@ export interface ResultsPage {
  */
 export function describeResults(p: ResultsPage, [one, many]: readonly [string, string], filtered = false): string {
   if (p.total === 0) return filtered ? `No matching ${many}.` : `No ${many}.`
+  if (p.page > Math.max(p.totalPages, 1)) return `There is no page ${p.page}. ${whereResultsAre(p, [one, many], filtered)}`
   const noun = p.total === 1 ? one : many
   if (p.totalPages <= 1) return `${p.total.toLocaleString()} ${noun}${filtered ? ' found' : ''}.`
   const first = (p.page - 1) * p.limit + 1
   const last = Math.min(p.page * p.limit, p.total)
   return `Showing ${first.toLocaleString()} to ${last.toLocaleString()} of ${p.total.toLocaleString()} ${filtered ? 'matching ' : ''}${many}, page ${p.page} of ${p.totalPages}.`
+}
+
+/**
+ * Whether a list page is past the end: there are records, but none on this
+ * page. An old link or bookmark, or records removed since, can land here.
+ */
+export function isPastEnd(p: (ResultsPage & { data: readonly unknown[] }) | null | undefined): boolean {
+  return !!p && p.total > 0 && p.data.length === 0
+}
+
+/** The last page that has records, for a page past the end. */
+export function lastPageOf(p: ResultsPage): number {
+  return Math.max(1, Math.min(p.totalPages, p.page - 1))
+}
+
+/** Where a list's records are, for a page past the end: "All 12 patients are on page 1." */
+export function whereResultsAre(p: ResultsPage, [one, many]: readonly [string, string], filtered = false): string {
+  const matching = filtered ? 'matching ' : ''
+  const last = lastPageOf(p)
+  const pages = last === 1 ? 'page 1' : `pages 1 to ${last}`
+  if (p.total === 1) return `The only ${matching}${one} is on page 1.`
+  return `All ${p.total.toLocaleString()} ${matching}${many} are on ${pages}.`
 }

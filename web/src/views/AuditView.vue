@@ -4,12 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
-import { shortId, titleCase, userName } from '@/lib/format'
-import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { isPastEnd, shortId, titleCase, userName } from '@/lib/format'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -35,6 +36,16 @@ const hasFilters = computed(() => keys.some((k) => qs(route.query, k)))
 const activeFilters = computed(() => keys.filter((k) => qs(route.query, k)).length)
 // On phones the filter form starts collapsed so results are visible first.
 const filtersOpen = ref(false)
+
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  apply({ page: n > 1 ? n : undefined })
+  focusAfterLoad(...RESULTS_FOCUS)
+}
 
 const actionTones: Record<string, Tone> = { create: 'success', read: 'info', list: 'neutral', update: 'warning', delete: 'danger' }
 
@@ -142,7 +153,7 @@ onMounted(() => void loadUsers())
     >
       <span class="flex items-center gap-2">
         <AppIcon name="filter" class="size-4" /> Filters
-        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white">{{ activeFilters }}</span>
+        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white forced-colors:outline forced-colors:-outline-offset-1">{{ activeFilters }}</span>
       </span>
       <AppIcon name="chevron-right" :class="filtersOpen ? 'size-4 rotate-90 transition-transform' : 'size-4 transition-transform'" />
     </button>
@@ -159,7 +170,7 @@ onMounted(() => void loadUsers())
            screens with the actions closing the second row level with the
            inputs, two columns on tablets and laptops, one on phones. Five in
            a row clipped the dates at 1024 pixels. -->
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div>
           <label for="a-actor" class="label">Actor</label>
           <select v-if="users.size" id="a-actor" v-model="filters.actor" class="input">
@@ -228,7 +239,7 @@ onMounted(() => void loadUsers())
     </form>
 
     <ListStatus :page="page" :loading="loading" :noun="['audit event', 'audit events']" :filtered="hasFilters" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <div v-if="page?.data.length !== 0" class="table-scroll">
@@ -252,7 +263,7 @@ onMounted(() => void loadUsers())
                   <button
                     v-if="e.actorId"
                     type="button"
-                    class="link text-left"
+                    class="link inline-flex min-h-6 items-center text-left"
                     :title="'Show only events by ' + (users.get(e.actorId) ? userName(users.get(e.actorId)) : e.actorId)"
                     @click="filterBy('actor', e.actorId)"
                   >
@@ -268,17 +279,17 @@ onMounted(() => void loadUsers())
                 </td>
                 <td role="cell" data-label="Records">
                   <span v-if="e.resourceIds.length === 0" class="text-muted">None</span>
-                  <span v-else class="flex flex-wrap justify-end gap-1 md:justify-start">
+                  <span v-else class="flex flex-wrap items-center justify-end gap-1 md:justify-start">
                     <template v-for="id in e.resourceIds.slice(0, 3)" :key="id">
                       <RouterLink
                         v-if="resourceLink(e.resourceType, id) && e.action !== 'delete'"
                         :to="resourceLink(e.resourceType, id)!"
-                        class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-brand-950/60 dark:hover:text-brand-200"
+                        class="inline-flex min-h-6 items-center rounded bg-slate-100 px-1.5 font-mono text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-brand-950/60 dark:hover:text-brand-200"
                         :title="id"
                       >
                         {{ shortId(id) }}
                       </RouterLink>
-                      <span v-else class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800" :title="id">{{ shortId(id) }}</span>
+                      <span v-else class="inline-flex min-h-6 items-center rounded bg-slate-100 px-1.5 font-mono text-xs dark:bg-slate-800" :title="id">{{ shortId(id) }}</span>
                     </template>
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
@@ -289,7 +300,8 @@ onMounted(() => void loadUsers())
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['audit event', 'audit events']" :filtered="hasFilters" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
           <template v-if="hasFilters">No events match these filters. Try a wider date range.</template>
           <template v-else>Events appear here as staff use HealthHub.</template>
           <template v-if="hasFilters" #actions>
@@ -297,7 +309,7 @@ onMounted(() => void loadUsers())
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"

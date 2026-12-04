@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
 import type { Observation, Patient } from '@/api/types'
@@ -49,6 +49,8 @@ const readOnly = computed(() => (isEdit.value ? !auth.can('observations', 'updat
 
 const form = ref<ObservationForm>(emptyObservationForm())
 const original = ref<Observation | null>(null)
+// The Unit field's id, so its hint can sit under the Value and Unit row.
+const unitId = `f-${useId()}`
 const errors = ref<Errors>({})
 const loadError = ref<unknown>(null)
 const submitError = ref<unknown>(null)
@@ -126,9 +128,21 @@ async function init(): Promise<void> {
 watch(() => props.id, () => void init(), { immediate: true })
 
 const err = (field: string) => fieldError(errors.value, field)
-// Fields are checked as the user leaves them, and all of them on save. A
-// description is enough without a code, so filling it settles the code.
-const checks = useFieldValidation(() => validateObservationForm(form.value), errors, { dependents: { 'code.text': ['code'] } })
+// Fields are checked as the user leaves them, and all of them on save,
+// reference range and component rows included. Some settle another field:
+// a description is enough without a code; a range's description or either
+// limit settles "low or high is required", and each limit settles "must not
+// be lower than the low limit"; a component's name settles its code.
+const checks = useFieldValidation(() => validateObservationForm(form.value), errors, { dependents: dependentFields })
+
+function dependentFields(field: string): string[] {
+  if (field === 'code.text') return ['code']
+  const range = /^referenceRange\[(\d+)\]\./.exec(field)
+  if (range) return [`referenceRange[${range[1]}].low`, `referenceRange[${range[1]}].high`]
+  const part = /^component\[(\d+)\]\.name$/.exec(field)
+  if (part) return [`component[${part[1]}].code`]
+  return []
+}
 
 async function submit(): Promise<void> {
   submitError.value = null
@@ -257,7 +271,7 @@ const backLabel = computed(() => {
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
         <FormSection title="What was observed" description="A code, a description, or both.">
-          <div class="grid gap-4 sm:grid-cols-6">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="Usually http://loinc.org for LOINC codes.">
               <input v-bind="attrs" v-model="form.codeSystem" class="input" />
             </FormField>
@@ -315,7 +329,7 @@ const backLabel = computed(() => {
         </FormSection>
 
         <FormSection title="Result">
-          <div class="grid gap-4 sm:grid-cols-6">
+          <div class="@container grid grid-cols-1 gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Value type" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.valueType" class="input">
                 <option value="quantity">Quantity</option>
@@ -326,7 +340,18 @@ const backLabel = computed(() => {
                 <option v-if="form.valueType === 'other'" value="other">Keep existing value</option>
               </select>
             </FormField>
-            <template v-if="form.valueType === 'quantity'">
+            <!-- Comparator, value and unit read as one quantity, so on phones
+                 they share a row where the card has room (a container query
+                 at 16rem, which a 360 pixel screen gives) and stack below
+                 that, as component rows do. The unit hint runs under the row
+                 rather than wrapping in the narrow Unit column. From sm up a
+                 subgrid keeps their places in the six columns, with the hint
+                 under Unit, as before. -->
+            <div
+              v-if="form.valueType === 'quantity'"
+              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+              data-quantity-row
+            >
               <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
                 <select v-bind="attrs" v-model="form.quantityComparator" class="input">
                   <option value="">=</option>
@@ -336,10 +361,11 @@ const backLabel = computed(() => {
               <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
                 <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
               </FormField>
-              <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2" hint="A UCUM unit, such as mmol/L.">
-                <input v-bind="attrs" v-model="form.quantityUnit" class="input" />
+              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+                <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
               </FormField>
-            </template>
+              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:col-span-2 sm:col-start-3">A UCUM unit, such as mmol/L.</p>
+            </div>
             <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />
             </FormField>
@@ -373,8 +399,13 @@ const backLabel = computed(() => {
           </div>
         </FormSection>
 
-        <ReferenceRangesEditor v-model="form.referenceRange" :errors="errors" :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''" />
-        <ObservationComponentsEditor v-model="form.component" :errors="errors" />
+        <ReferenceRangesEditor
+          v-model="form.referenceRange"
+          :errors="errors"
+          :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''"
+          @removed="(i) => checks.rowRemoved('referenceRange', i)"
+        />
+        <ObservationComponentsEditor v-model="form.component" :errors="errors" @removed="(i) => checks.rowRemoved('component', i)" />
       </fieldset>
 
       <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -406,7 +437,7 @@ const backLabel = computed(() => {
     <div v-if="!loaded && !loadError" class="space-y-6" aria-busy="true" aria-label="Loading observation">
       <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
         <div class="skeleton h-5 w-40" />
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div v-for="j in 3" :key="j" class="space-y-2">
             <div class="skeleton h-3 w-24" />
             <div class="skeleton h-10 w-full" />

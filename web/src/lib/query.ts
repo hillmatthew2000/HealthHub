@@ -1,3 +1,4 @@
+import { nextTick, watch, type Ref } from 'vue'
 import type { LocationQuery, Router } from 'vue-router'
 
 /** Reads a single string from a route query value. */
@@ -59,3 +60,27 @@ export function focusFirstVisible(...selectors: string[]): void {
     return
   }
 }
+
+/**
+ * Focus for when the control a user pressed goes away with the list it
+ * belonged to, such as the way back from a page past the end. Call the
+ * returned function with selectors before the list reloads; once it has,
+ * the first of them that can be seen takes focus, so it does not fall to
+ * the page body.
+ */
+export function useFocusAfterLoad(loading: Ref<boolean>): (...selectors: string[]) => void {
+  let pending: string[] | null = null
+  watch(loading, async (now) => {
+    if (now || !pending) return
+    const selectors = pending
+    pending = null
+    await nextTick()
+    focusFirstVisible(...selectors)
+  })
+  return (...selectors) => {
+    pending = selectors
+  }
+}
+
+/** Where focus goes in a list once it has moved to a page that has records: the first result, else the paging buttons. */
+export const RESULTS_FOCUS = ['[data-results] tbody a[href]', '[data-results] nav button:not(:disabled)', '#page-title'] as const

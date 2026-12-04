@@ -4,10 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Page, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { initials, userName } from '@/lib/format'
-import { compactQuery, qint, replaceQuery } from '@/lib/query'
+import { initials, isPastEnd, userName } from '@/lib/format'
+import { compactQuery, qint, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -45,6 +46,16 @@ function go(p: number, l = limit.value): void {
   void replaceQuery(router, compactQuery({ page: p > 1 ? p : undefined, limit: l === 20 ? undefined : l }))
 }
 
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  go(n)
+  focusAfterLoad(...RESULTS_FOCUS)
+}
+
 watch(() => route.query, () => void load(), { immediate: true })
 </script>
 
@@ -59,7 +70,7 @@ watch(() => route.query, () => void load(), { immediate: true })
     </PageHeader>
 
     <ListStatus :page="page" :loading="loading" :noun="['user', 'users']" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <div v-if="page?.data.length !== 0" class="table-scroll">
@@ -112,14 +123,15 @@ watch(() => route.query, () => void load(), { immediate: true })
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" title="No users yet" icon="users">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['user', 'users']" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" title="No users yet" icon="users">
           Staff accounts appear here once they are created.
           <template v-if="auth.can('users', 'create')" #actions>
             <RouterLink to="/users/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New user</RouterLink>
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"

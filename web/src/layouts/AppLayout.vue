@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
                 :class="[
                   'relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors lg:min-h-10',
                   isActive(item)
-                    ? 'bg-brand-50 text-brand-800 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-600 dark:bg-brand-950/60 dark:text-brand-200 dark:before:bg-brand-400'
+                    ? 'bg-brand-50 text-brand-800 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-600 forced-colors:before:w-1 forced-colors:before:bg-[color:Highlight] dark:bg-brand-950/60 dark:text-brand-200 dark:before:bg-brand-400'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
                 ]"
               >

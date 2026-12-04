@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatDateTime, formatName, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, formatDateTime, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
+import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -24,6 +26,7 @@ const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
 const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
 
 const patient = ref<Patient | null>(null)
 const error = ref<unknown>(null)
@@ -99,13 +102,58 @@ watch(() => props.id, () => {
   obs.value = null
   obsCount.value = null
   obsPage.value = 1
+  obsLimit.value = 20
   void load()
   void loadCount()
 }, { immediate: true })
 
-watch([tab, obsPage, obsLimit], () => {
-  if (tab.value === 'observations') void loadObservations()
-})
+// The open tab and the observations page live in the address, as on the
+// other lists, so Back from an observation, Forward and reload all return to
+// the same page: ?tab=observations&page=2. Without a tab the record opens on
+// the overview, and the observations page last shown is kept for when the
+// tab is opened again.
+watch(
+  () => route.query,
+  (q) => {
+    // The page being left sees the next page's address first: ignore it.
+    if (route.params.id !== props.id) return
+    const observations = canObservations.value && qs(q, 'tab') === 'observations'
+    tab.value = observations ? 'observations' : 'overview'
+    if (!observations) return
+    obsPage.value = qint(q, 'page', 1)
+    obsLimit.value = qint(q, 'limit', 20, 1, 100)
+  },
+  { immediate: true },
+)
+
+/** Shows a tab, and for observations a page of them, and records it in the address. */
+function show(to: 'overview' | 'observations', page = obsPage.value, limit = obsLimit.value): void {
+  tab.value = to
+  obsPage.value = page
+  obsLimit.value = limit
+  const query =
+    to === 'observations'
+      ? compactQuery({ tab: to, page: page > 1 ? page : undefined, limit: limit === 20 ? undefined : limit })
+      : {}
+  void replaceQuery(router, query)
+}
+
+watch(
+  [() => props.id, tab, obsPage, obsLimit],
+  () => {
+    if (tab.value === 'observations') void loadObservations()
+  },
+  { immediate: true },
+)
+
+// Observations removed elsewhere can leave the page shown past the end.
+const obsPastEnd = computed(() => isPastEnd(obs.value))
+const focusAfterObservations = useFocusAfterLoad(obsLoading)
+
+function goToObservationsPage(n: number): void {
+  show('observations', n)
+  focusAfterObservations(...RESULTS_FOCUS)
+}
 
 async function remove(): Promise<void> {
   deleting.value = true
@@ -124,7 +172,7 @@ async function remove(): Promise<void> {
 function onTabKey(e: KeyboardEvent): void {
   if (!canObservations.value) return
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    tab.value = tab.value === 'overview' ? 'observations' : 'overview'
+    show(tab.value === 'overview' ? 'observations' : 'overview')
     document.getElementById(`tab-${tab.value}`)?.focus()
   }
 }
@@ -186,10 +234,10 @@ function onTabKey(e: KeyboardEvent): void {
           :class="[
             '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
             tab === 'overview'
-              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
-              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
+              ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
-          @click="tab = 'overview'"
+          @click="show('overview')"
         >
           Overview
         </button>
@@ -204,25 +252,25 @@ function onTabKey(e: KeyboardEvent): void {
           :class="[
             '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
             tab === 'observations'
-              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
-              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
+              ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
-          @click="tab = 'observations'"
+          @click="show('observations')"
         >
           Observations<span
             v-if="obsCount !== null"
-            class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300"
+            class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums forced-colors:outline forced-colors:-outline-offset-1 dark:bg-slate-800 dark:text-slate-300"
             data-count
             ><span class="sr-only"> (</span>{{ obsCount }}<span class="sr-only">)</span></span
           ><span v-else-if="countPending" class="skeleton ml-1.5 inline-block h-4 w-5 align-middle" aria-hidden="true" />
         </button>
       </div>
 
-      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
+      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
         <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">
-            <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <div v-for="(n, i) in patient.name" :key="i">
                 <dt class="term">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
                 <dd class="mt-1">{{ formatName(n) }}</dd>
@@ -254,7 +302,7 @@ function onTabKey(e: KeyboardEvent): void {
 
             <div class="border-t border-slate-100 pt-5 dark:border-slate-800">
               <h3 class="mb-3 text-sm font-semibold">Address</h3>
-              <div v-if="patient.address?.length" class="grid gap-4 sm:grid-cols-2">
+              <div v-if="patient.address?.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <address v-for="(a, i) in patient.address" :key="i" class="text-sm not-italic">
                   <p v-if="a.use || a.type" class="term mb-1">{{ [a.use, a.type].filter(Boolean).join(' · ') }}</p>
                   <p v-if="a.text">{{ a.text }}</p>
@@ -300,11 +348,12 @@ function onTabKey(e: KeyboardEvent): void {
       >
         <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
         <ListStatus :page="obs" :loading="obsLoading" :noun="['observation', 'observations']" />
-        <div class="table-card">
+        <div class="table-card" data-results>
           <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>
             <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
-            <EmptyState v-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
+            <ListPastEnd v-if="obs && obsPastEnd" :page="obs" :noun="['observation', 'observations']" @go="goToObservationsPage" />
+            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
               Results recorded for {{ patientName(patient) }} appear here.
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
@@ -313,13 +362,13 @@ function onTabKey(e: KeyboardEvent): void {
               </template>
             </EmptyState>
             <PaginationBar
-              v-if="obs && obs.total > 0"
+              v-if="obs && obs.total > 0 && !obsPastEnd"
               :page="obs.page"
               :limit="obs.limit"
               :total="obs.total"
               :total-pages="obs.totalPages"
-              @update:page="(p) => (obsPage = p)"
-              @update:limit="(l) => ((obsLimit = l), (obsPage = 1))"
+              @update:page="(p) => show('observations', p)"
+              @update:limit="(l) => show('observations', 1, l)"
             />
           </template>
         </div>
@@ -346,10 +395,10 @@ function onTabKey(e: KeyboardEvent): void {
         <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
         <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
-      <div class="grid gap-6 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div v-for="i in 4" :key="i" class="space-y-2">
               <div class="skeleton h-3 w-20" />
               <div class="skeleton h-4 w-40" />
