@@ -17,6 +17,12 @@
   --color-brand-800: #10524e;
   --color-brand-900: #124441;
   --color-brand-950: #032827;
+
+  /* The edge of a form field in the light theme, a step between slate-400
+     and slate-500: 3.6:1 against a white card and 3.5:1 against the
+     slate-50 page, so a field can be found before it is focused (WCAG
+     1.4.11). slate-300 was 1.5:1. style.spec.ts checks both themes. */
+  --color-field-edge: oklch(62% 0.043 257);
 }
 
 @layer base {
@@ -121,11 +127,11 @@
   }
 
   /* Form controls. Inputs use 16px text on small screens so iOS does not
-     zoom in on focus. In dark mode the edge is slate-500, at least 3:1
-     against the slate-900 card and the slate-950 page, so a field can be
-     found before it is focused (WCAG 1.4.11); slate-700 was 1.7:1. */
+     zoom in on focus. The edge is at least 3:1 against the card and the
+     page in both themes, so a field can be found before it is focused
+     (WCAG 1.4.11): field-edge in the light theme, slate-500 in the dark. */
   .input {
-    @apply block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm
+    @apply block min-h-10 w-full rounded-lg border border-field-edge bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm
       placeholder:text-slate-500 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 focus:outline-none
       disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500
       dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400
