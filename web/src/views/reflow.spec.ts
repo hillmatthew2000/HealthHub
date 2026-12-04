@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dashboard from './DashboardView.vue?raw'
+import patientForm from './PatientFormView.vue?raw'
 
 // Reflow at 320 CSS pixels and with wider text spacing (WCAG 1.4.10 and
 // 1.4.12). A grid with no column of its own below its breakpoint sizes its
@@ -40,5 +41,24 @@ describe('reflow', () => {
     expect(quick).toContain('{{ a.text }}')
     const line = quick.split('\n').find((l) => l.includes('{{ a.text }}'))!
     expect(line).not.toContain('truncate')
+  })
+
+  it('lets recent observation titles and patient names wrap rather than cut them off', () => {
+    const recent = dashboard.slice(dashboard.indexOf('id="recent-title"'), dashboard.indexOf('id="actions-title"'))
+    const title = recent.split('\n').find((l) => l.includes('{{ observationTitle(o) }}'))!
+    expect(title).not.toContain('truncate')
+    expect(title).toContain('break-words')
+    const names = recent.slice(recent.indexOf('<ul v-else '))
+    expect(names).toContain('patientNames.nameOf(')
+    expect(names).not.toContain('truncate')
+  })
+
+  it('gives the contact value the first line beside Type from 640 to 767 pixels, and keeps one line from 768', () => {
+    const contacts = patientForm.slice(patientForm.indexOf('title="Contact details"'), patientForm.indexOf('contacts.announce'))
+    const row = /<fieldset[\s\S]*?class="([^"]*)"/.exec(contacts)![1]!.split(/\s+/)
+    expect(row).toContain('sm:grid-cols-[8rem_5rem_1fr]')
+    expect(row).toContain('md:grid-cols-[8rem_1fr_8rem_5rem_auto]')
+    const value = contacts.slice(contacts.indexOf('<FormField', contacts.indexOf('label="Type"')), contacts.indexOf('label="Value"'))
+    expect(value).toContain('class="sm:col-span-2 md:col-span-1"')
   })
 })
