@@ -68,7 +68,7 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
           <AppIcon name="trash" class="size-4" /> Remove
         </button>
       </div>
-      <div class="grid gap-3 sm:grid-cols-6">
+      <div class="@container grid gap-3 sm:grid-cols-6">
         <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" :field="`component[${i}].name`" class="sm:col-span-3">
           <input v-bind="attrs" v-model="r.name" class="input" autocomplete="off" placeholder="Systolic blood pressure" />
         </FormField>
@@ -89,7 +89,15 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
             <option v-if="r.valueType === 'other'" value="other">Keep existing value</option>
           </select>
         </FormField>
-        <template v-if="r.valueType === 'quantity'">
+        <!-- Comparator, value and unit read as one quantity, so on phones
+             they share a row where the card has room (16rem fits them at
+             360 pixels) and stack below that. From sm up they take their
+             places in the row's six columns, as before. -->
+        <div
+          v-if="r.valueType === 'quantity'"
+          class="grid gap-3 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+          data-quantity-row
+        >
           <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
             <select v-bind="attrs" v-model="r.quantityComparator" class="input">
               <option value="">=</option>
@@ -102,7 +110,7 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
           <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
             <input v-bind="attrs" v-model="r.quantityUnit" class="input" autocomplete="off" />
           </FormField>
-        </template>
+        </div>
         <FormField v-else-if="r.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueString`)" :field="`component[${i}].valueString`" class="sm:col-span-4" required>
           <input v-bind="attrs" v-model="r.valueString" class="input" maxlength="10000" autocomplete="off" />
         </FormField>

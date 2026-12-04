@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { reactive } from 'vue'
+import { emptyComponentRow } from '@/lib/observationForm'
 import { flush, mount, type Mounted } from '@/test/mount'
+import ObservationComponentsEditor from './ObservationComponentsEditor.vue'
 import PaginationBar from './PaginationBar.vue'
 
 const sources = import.meta.glob<string>('/src/**/*.vue', { query: '?raw', import: 'default', eager: true })
@@ -27,5 +30,28 @@ describe('PaginationBar on phones', () => {
     const next = mounted.el.querySelector('[aria-label="Next page"]')!
     const controls = next.parentElement!.parentElement!
     expect(controls.className).toContain('flex-wrap')
+  })
+})
+
+describe('component rows on phones', () => {
+  it('keeps comparator, value and unit together, on one row where the card has room', async () => {
+    const props = reactive({ modelValue: [emptyComponentRow()], errors: {} })
+    mounted = await mount(ObservationComponentsEditor, props)
+    const row = mounted.el.querySelector<HTMLElement>('[data-quantity-row]')!
+    const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
+    expect(labels).toEqual(['Comparator', 'Value', 'Unit'])
+    // Three columns on phones once the card is 16rem wide, stacked below that,
+    // and the row's own places in the six columns from sm up.
+    expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
+    expect(row.className).toContain('sm:grid-cols-subgrid')
+    expect(row.parentElement!.className).toContain('@container')
+    // Each field keeps its own label.
+    for (const input of row.querySelectorAll('input, select')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+  })
+
+  it('leaves the row out for a value that is not a quantity', async () => {
+    const props = reactive({ modelValue: [{ ...emptyComponentRow(), valueType: 'string' as const }], errors: {} })
+    mounted = await mount(ObservationComponentsEditor, props)
+    expect(mounted.el.querySelector('[data-quantity-row]')).toBeNull()
   })
 })
