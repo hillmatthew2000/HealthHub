@@ -48,14 +48,14 @@ defineExpose({ check: health.check })
     role="status"
     :title="title"
     :class="[
-      'inline-flex items-center gap-2 rounded-full text-xs font-medium ring-1 ring-inset',
+      'inline-flex items-center gap-2 rounded-full text-xs font-medium ring-1 ring-inset forced-colors:outline forced-colors:-outline-offset-1',
       compact ? 'p-2 sm:px-2.5 sm:py-1' : 'px-2.5 py-1',
       tone,
     ]"
   >
     <span class="relative flex size-2" aria-hidden="true">
-      <span v-if="state === 'ok'" :class="['absolute inline-flex size-full rounded-full opacity-50 motion-safe:animate-ping', dot]" />
-      <span :class="['relative inline-flex size-2 rounded-full', dot]" />
+      <span v-if="state === 'ok'" :class="['absolute inline-flex size-full rounded-full opacity-50 motion-safe:animate-ping forced-colors:hidden', dot]" />
+      <span :class="['relative inline-flex size-2 rounded-full forced-colors:bg-[color:CanvasText]', dot]" />
     </span>
     <span :class="compact ? 'sr-only sm:not-sr-only' : ''">{{ label }}</span>
     <span v-if="detailed && result?.version" class="font-mono opacity-80">{{ result.version }}</span>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import css from './style.css?inline'
 import loginView from './views/LoginView.vue?raw'
-import { contrast, flatten, resolve, ruleColors } from './test/styles'
+import { contrast, flatten, resolve, ruleColors, ruleText } from './test/styles'
 
 // The compiled stylesheet, checked for the contrast of the edges and rings
 // that show where a control is (WCAG 1.4.11 asks for 3:1).
@@ -89,5 +89,37 @@ describe('stylesheet contrast', () => {
     for (const c of classes) expect(c.split(/\s+/)).toContain('text-brand-100')
     expect(loginView).toContain('from-brand-700')
     expect(contrast(resolve(css, 'var(--color-brand-100)'), resolve(css, 'var(--color-brand-700)'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+// Windows high contrast (forced-colors: active) drops box shadows and
+// fills, so the focus ring on fields, the fill of primary and danger
+// buttons and the fill of a checked choice need a fallback there.
+describe('stylesheet in forced colors and reduced motion', () => {
+  // A rule inside a forced-colors block: no other at-rule comes between.
+  const inForced = (rule: RegExp) => new RegExp(String.raw`@media \(forced-colors: active\) \{[^@]*?` + rule.source)
+
+  it('keeps an outline on a focused field, which the system draws, where the ring is dropped', () => {
+    const input = ruleText(css, '.input')
+    expect(input).toMatch(/&:focus \{\s*--tw-outline-style: none;\s*outline-style: none;\s*@media \(forced-colors: active\) \{\s*outline: 2px solid transparent;\s*outline-offset: 2px;/)
+  })
+
+  it('gives primary and danger buttons an edge the system draws', () => {
+    expect(css).toMatch(inForced(/\.btn-primary,\s*\.btn-danger \{\s*border: 1px solid transparent;\s*\}/))
+  })
+
+  it('marks a checked choice with the system selection colour, after the rules it overrides', () => {
+    expect(css).toMatch(inForced(/\.choice:has\(:checked\) \{\s*border-color: Highlight;\s*\}/))
+    // Same specificity as the has-[:checked] border, so it must come later.
+    const override = css.indexOf('.choice:has(:checked) {')
+    expect(override).toBeGreaterThan(css.indexOf('\n  .choice {'))
+  })
+
+  it('turns off animation and transitions for people who ask for reduced motion', () => {
+    const reduce = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n {2}\}/.exec(css)![1]!
+    expect(reduce).toMatch(/animation-duration: 0\.01ms !important;/)
+    expect(reduce).toMatch(/animation-iteration-count: 1 !important;/)
+    expect(reduce).toMatch(/transition-duration: 0\.01ms !important;/)
+    expect(reduce).toMatch(/scroll-behavior: auto !important;/)
   })
 })

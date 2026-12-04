@@ -48,6 +48,24 @@ export function ruleColors(
   return { light, dark }
 }
 
+// Returns the whole text of a top-level rule, nested rules included, or of
+// every rule with that selector joined, as a rule can appear more than once.
+export function ruleText(css: string, selector: string): string {
+  const head = new RegExp(`(^|\\n)\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`, 'g')
+  const parts: string[] = []
+  for (const m of css.matchAll(head)) {
+    let depth = 0
+    let i = m.index + m[0].length - 1
+    for (; i < css.length; i++) {
+      if (css[i] === '{') depth++
+      else if (css[i] === '}' && --depth === 0) break
+    }
+    parts.push(css.slice(m.index, i + 1))
+  }
+  if (!parts.length) throw new Error(`no rule for ${selector}`)
+  return parts.join('\n')
+}
+
 // Resolves var(--color-...) to the theme value the stylesheet defines.
 export function resolve(css: string, value: string): string {
   const v = /^var\((--[\w-]+)\)$/.exec(value.trim())

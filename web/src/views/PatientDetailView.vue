@@ -234,8 +234,8 @@ function onTabKey(e: KeyboardEvent): void {
           :class="[
             '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
             tab === 'overview'
-              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
-              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
+              ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
           @click="show('overview')"
         >
@@ -252,14 +252,14 @@ function onTabKey(e: KeyboardEvent): void {
           :class="[
             '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
             tab === 'observations'
-              ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
-              : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
+              ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
+              : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
           @click="show('observations')"
         >
           Observations<span
             v-if="obsCount !== null"
-            class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300"
+            class="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 tabular-nums forced-colors:outline forced-colors:-outline-offset-1 dark:bg-slate-800 dark:text-slate-300"
             data-count
             ><span class="sr-only"> (</span>{{ obsCount }}<span class="sr-only">)</span></span
           ><span v-else-if="countPending" class="skeleton ml-1.5 inline-block h-4 w-5 align-middle" aria-hidden="true" />

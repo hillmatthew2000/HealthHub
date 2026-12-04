@@ -29,8 +29,8 @@ const cls = computed(() => classes[props.tone])
 </script>
 
 <template>
-  <span :class="['inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset', cls]">
-    <span v-if="dot" :class="['size-1.5 rounded-full', dots[tone]]" aria-hidden="true" />
+  <span :class="['inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset forced-colors:outline forced-colors:-outline-offset-1', cls]">
+    <span v-if="dot" :class="['size-1.5 rounded-full forced-colors:bg-[color:CanvasText]', dots[tone]]" aria-hidden="true" />
     <slot />
   </span>
 </template>

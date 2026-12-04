@@ -135,7 +135,7 @@ watch(
     >
       <span class="flex items-center gap-2">
         <AppIcon name="filter" class="size-4" /> Filters
-        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white">{{ activeFilters }}</span>
+        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white forced-colors:outline forced-colors:-outline-offset-1">{{ activeFilters }}</span>
       </span>
       <AppIcon name="chevron-right" :class="filtersOpen ? 'size-4 rotate-90 transition-transform' : 'size-4 transition-transform'" />
     </button>

@@ -60,6 +60,35 @@ describe('patient record tabs', () => {
     expect(tab(el).textContent!.trim()).toBe('Observations (7)')
   })
 
+  it('marks the selected tab in Windows high contrast, where every underline is drawn', async () => {
+    // The unselected tabs' transparent underline is drawn in the text colour
+    // there, so the selected tab takes a thicker Highlight underline and the
+    // others a thin one that merges with the line under the tabs.
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(2))
+    const el = await open()
+    const check = () => {
+      for (const t of el.querySelectorAll<HTMLButtonElement>('[role="tab"]')) {
+        const cls = t.className.split(/\s+/)
+        if (t.getAttribute('aria-selected') === 'true') {
+          expect(cls).toEqual(expect.arrayContaining(['forced-colors:border-b-[3px]', 'forced-colors:border-b-[color:Highlight]']))
+        } else {
+          expect(cls).toContain('forced-colors:border-b')
+          expect(t.className).not.toContain('Highlight')
+        }
+      }
+    }
+    check()
+    tab(el).click()
+    await settle()
+    expect(tab(el).getAttribute('aria-selected')).toBe('true')
+    check()
+    // The observation count chip loses its fill, so it gets an outline.
+    expect(tab(el).querySelector('[data-count]')!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['bg-slate-100', 'forced-colors:outline', 'forced-colors:-outline-offset-1']),
+    )
+  })
+
   it('keeps the count in step with the list once the tab is opened', async () => {
     vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
     const list = vi.spyOn(api.patients, 'observations').mockResolvedValueOnce(page(7)).mockResolvedValue(page(8))
