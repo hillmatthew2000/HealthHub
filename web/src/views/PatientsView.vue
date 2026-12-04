@@ -76,7 +76,10 @@ async function load(): Promise<void> {
       familyTotal.value = all.total
       scanTruncated.value = all.total > all.data.length
       const totalPages = Math.max(1, Math.ceil(kept.length / limit.value))
-      const n = Math.min(pageNo.value, totalPages)
+      // A page past the end stays as asked, as the API leaves it on every
+      // other list, so it says "There is no page 4" rather than quietly
+      // showing the last page under an address that names another.
+      const n = pageNo.value
       page.value = { data: kept.slice((n - 1) * limit.value, n * limit.value), page: n, limit: limit.value, total: kept.length, totalPages }
     } else {
       scanTruncated.value = false
