@@ -373,37 +373,44 @@ describe('new observation back link', () => {
   })
 })
 
-describe('observation value and unit on phones', () => {
+describe('observation comparator, value and unit on phones', () => {
   function resultRow(el: HTMLElement): HTMLElement {
     const result = byText<HTMLElement>(el, 'h2', 'Result')!.closest('section')!
     return result.querySelector<HTMLElement>('[data-quantity-row]')!
   }
+  const field = (row: HTMLElement, label: string) =>
+    document.getElementById([...row.querySelectorAll('label')].find((l) => l.textContent!.replace('*', '').trim() === label)!.htmlFor) as HTMLInputElement
 
-  it('keeps value and unit together, on one row where the card has room, with the unit hint under the row', async () => {
+  it('keeps comparator, value and unit together, on one row where the card has room, as component rows do', async () => {
     const el = await open(['admin'])
     const row = resultRow(el)
     const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
-    expect(labels).toEqual(['Value', 'Unit'])
-    // Two columns on phones once the card is 16rem wide, stacked below that,
-    // and their own places in the six columns from sm up.
-    expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-2')
+    expect(labels).toEqual(['Comparator', 'Value', 'Unit'])
+    // Three columns on phones once the card is 16rem wide, stacked below
+    // that, and their own places in the six columns from sm up: Value type
+    // takes two, the row the other four.
+    expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
+    expect(row.className).toContain('sm:col-span-4')
     expect(row.className).toContain('sm:grid-cols-subgrid')
     expect(row.parentElement!.className).toContain('@container')
-    for (const input of row.querySelectorAll('input')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+    for (const input of row.querySelectorAll('input, select')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+    expect(field(row, 'Comparator').tagName).toBe('SELECT')
 
-    // The hint spans the row on phones and still describes the Unit field.
-    const unit = document.getElementById(row.querySelectorAll('label')[1]!.htmlFor) as HTMLInputElement
+    // The hint spans the row on phones, sits under Unit from sm up, and
+    // still describes the Unit field.
+    const unit = field(row, 'Unit')
     expect(unit.value).toBe('mmol/L')
     const hint = document.getElementById(unit.getAttribute('aria-describedby')!)!
     expect(hint.textContent).toBe('A UCUM unit, such as mmol/L.')
     expect(hint.parentElement).toBe(row)
-    expect(hint.className).toContain('max-sm:@min-[16rem]:col-span-2')
+    expect(hint.className).toContain('max-sm:@min-[16rem]:col-span-3')
+    expect(hint.className).toContain('sm:col-start-3')
   })
 
   it('names a value error under Value and keeps the hint for Unit', async () => {
     const el = await open(['admin'])
     const row = resultRow(el)
-    const value = document.getElementById(row.querySelectorAll('label')[0]!.htmlFor) as HTMLInputElement
+    const value = field(row, 'Value')
     value.value = 'abc'
     value.dispatchEvent(new Event('input'))
     value.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
@@ -411,8 +418,21 @@ describe('observation value and unit on phones', () => {
     const error = document.getElementById(value.getAttribute('aria-describedby')!)!
     expect(error.textContent).toContain('Value')
     expect(error.closest('[data-field="valueQuantity"]')).not.toBeNull()
-    const unit = document.getElementById(row.querySelectorAll('label')[1]!.htmlFor) as HTMLInputElement
-    expect(document.getElementById(unit.getAttribute('aria-describedby')!)!.textContent).toBe('A UCUM unit, such as mmol/L.')
+    expect(document.getElementById(field(row, 'Unit').getAttribute('aria-describedby')!)!.textContent).toBe('A UCUM unit, such as mmol/L.')
+  })
+
+  it('still saves the comparator chosen in the row', async () => {
+    const update = vi.spyOn(api.observations, 'update').mockImplementation(async (_id, o) => ({ ...observation, ...o }) as Observation)
+    const el = await open(['admin'])
+    const comparator = field(resultRow(el), 'Comparator') as unknown as HTMLSelectElement
+    expect([...comparator.options].map((o) => o.textContent)).toContain('<')
+    comparator.value = '<'
+    comparator.dispatchEvent(new Event('change'))
+    await flush()
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).toHaveBeenCalledOnce()
+    expect(update.mock.calls[0]![1].valueQuantity).toMatchObject({ value: 5.4, unit: 'mmol/L', comparator: '<' })
   })
 
   it('leaves the row out for a value that is not a quantity', async () => {

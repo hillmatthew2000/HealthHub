@@ -340,29 +340,32 @@ const backLabel = computed(() => {
                 <option v-if="form.valueType === 'other'" value="other">Keep existing value</option>
               </select>
             </FormField>
-            <template v-if="form.valueType === 'quantity'">
+            <!-- Comparator, value and unit read as one quantity, so on phones
+                 they share a row where the card has room (a container query
+                 at 16rem, which a 360 pixel screen gives) and stack below
+                 that, as component rows do. The unit hint runs under the row
+                 rather than wrapping in the narrow Unit column. From sm up a
+                 subgrid keeps their places in the six columns, with the hint
+                 under Unit, as before. -->
+            <div
+              v-if="form.valueType === 'quantity'"
+              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+              data-quantity-row
+            >
               <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
                 <select v-bind="attrs" v-model="form.quantityComparator" class="input">
                   <option value="">=</option>
                   <option v-for="c in COMPARATORS" :key="c" :value="c">{{ c }}</option>
                 </select>
               </FormField>
-              <!-- Value and Unit share a row on phones where the card has room
-                   (a container query at 16rem, which a 360 pixel screen gives)
-                   and stack below that. There the unit hint runs under the
-                   row rather than wrapping in the narrow Unit column. From sm
-                   up a subgrid keeps their places in the six columns, with the
-                   hint under Unit, as before. -->
-              <div class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-2 sm:col-span-3 sm:grid-cols-subgrid" data-quantity-row>
-                <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
-                  <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
-                </FormField>
-                <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
-                  <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
-                </FormField>
-                <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-2 sm:col-span-2 sm:col-start-2">A UCUM unit, such as mmol/L.</p>
-              </div>
-            </template>
+              <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
+                <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
+              </FormField>
+              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+                <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
+              </FormField>
+              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:col-span-2 sm:col-start-3">A UCUM unit, such as mmol/L.</p>
+            </div>
             <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />
             </FormField>
