@@ -257,7 +257,7 @@ onBeforeUnmount(health.stop)
         </RouterLink>
       </section>
 
-      <div class="mt-6 grid gap-6 lg:grid-cols-3">
+      <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section v-if="canObservations" class="card overflow-hidden lg:col-span-2" aria-labelledby="recent-title">
           <div class="card-header">
             <div>
@@ -323,7 +323,7 @@ onBeforeUnmount(health.stop)
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block text-sm font-medium text-slate-900 dark:text-white">{{ a.label }}</span>
-                    <span class="text-muted block truncate text-xs">{{ a.text }}</span>
+                    <span class="text-muted block text-xs">{{ a.text }}</span>
                   </span>
                   <AppIcon name="chevron-right" class="text-muted size-4" />
                 </RouterLink>

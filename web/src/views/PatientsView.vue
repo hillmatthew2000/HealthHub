@@ -216,7 +216,7 @@ watch(
       </p>
       <fieldset v-if="typedSplit" class="mt-3">
         <legend class="label">Read the name as</legend>
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label class="choice py-2.5">
             <input v-model="filters.match" type="radio" name="patient-match" value="" class="checkbox mt-0.5" @change="apply()" />
             <span class="min-w-0 text-sm">

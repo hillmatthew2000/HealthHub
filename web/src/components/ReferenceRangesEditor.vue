@@ -45,7 +45,7 @@ function appliesTo(r: RangeRow): string {
     <fieldset
       v-for="(r, i) in rows"
       :key="rowKey(r)"
-      class="grid items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto] dark:border-slate-800"
+      class="grid grid-cols-1 items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto] dark:border-slate-800"
     >
       <legend class="sr-only">Reference range {{ i + 1 }}</legend>
       <div v-if="r.locked" class="text-sm sm:col-span-4">

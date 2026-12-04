@@ -170,7 +170,7 @@ onMounted(() => void loadUsers())
            screens with the actions closing the second row level with the
            inputs, two columns on tablets and laptops, one on phones. Five in
            a row clipped the dates at 1024 pixels. -->
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div>
           <label for="a-actor" class="label">Actor</label>
           <select v-if="users.size" id="a-actor" v-model="filters.actor" class="input">

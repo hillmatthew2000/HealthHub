@@ -182,7 +182,7 @@ async function save(): Promise<void> {
             </span>
           </label>
 
-          <dl class="grid gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2 dark:bg-slate-800/40">
+          <dl class="grid grid-cols-1 gap-4 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2 dark:bg-slate-800/40">
             <div>
               <dt class="term">Last sign in</dt>
               <dd class="mt-1">
@@ -224,7 +224,7 @@ async function save(): Promise<void> {
           <div class="skeleton h-3 w-16" />
           <div class="skeleton h-10 w-full" />
         </div>
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div v-for="i in 4" :key="i" class="skeleton h-16" />
         </div>
       </div>

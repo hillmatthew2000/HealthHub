@@ -151,7 +151,7 @@ watch(
       <!-- Two rows of four on wide screens, the actions closing the second
            row level with the inputs; two columns on tablets, one on phones.
            Six in a row clipped the Code placeholder and the dates on laptops. -->
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <label for="f-status" class="label">Status</label>
           <select id="f-status" v-model="filters.status" class="input">

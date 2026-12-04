@@ -85,7 +85,7 @@ async function submit(): Promise<void> {
     <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-5">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not create the user" />
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" field="firstName" required>
             <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />
           </FormField>

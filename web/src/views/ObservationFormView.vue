@@ -271,7 +271,7 @@ const backLabel = computed(() => {
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
         <FormSection title="What was observed" description="A code, a description, or both.">
-          <div class="grid gap-4 sm:grid-cols-6">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-3" hint="Usually http://loinc.org for LOINC codes.">
               <input v-bind="attrs" v-model="form.codeSystem" class="input" />
             </FormField>
@@ -329,7 +329,7 @@ const backLabel = computed(() => {
         </FormSection>
 
         <FormSection title="Result">
-          <div class="@container grid gap-4 sm:grid-cols-6">
+          <div class="@container grid grid-cols-1 gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Value type" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.valueType" class="input">
                 <option value="quantity">Quantity</option>
@@ -353,7 +353,7 @@ const backLabel = computed(() => {
                    row rather than wrapping in the narrow Unit column. From sm
                    up a subgrid keeps their places in the six columns, with the
                    hint under Unit, as before. -->
-              <div class="grid gap-4 max-sm:@min-[16rem]:grid-cols-2 sm:col-span-3 sm:grid-cols-subgrid" data-quantity-row>
+              <div class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-2 sm:col-span-3 sm:grid-cols-subgrid" data-quantity-row>
                 <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
                   <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
                 </FormField>
@@ -434,7 +434,7 @@ const backLabel = computed(() => {
     <div v-if="!loaded && !loadError" class="space-y-6" aria-busy="true" aria-label="Loading observation">
       <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
         <div class="skeleton h-5 w-40" />
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div v-for="j in 3" :key="j" class="space-y-2">
             <div class="skeleton h-3 w-24" />
             <div class="skeleton h-10 w-full" />

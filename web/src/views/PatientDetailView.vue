@@ -266,11 +266,11 @@ function onTabKey(e: KeyboardEvent): void {
         </button>
       </div>
 
-      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
+      <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
         <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">
-            <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <div v-for="(n, i) in patient.name" :key="i">
                 <dt class="term">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
                 <dd class="mt-1">{{ formatName(n) }}</dd>
@@ -302,7 +302,7 @@ function onTabKey(e: KeyboardEvent): void {
 
             <div class="border-t border-slate-100 pt-5 dark:border-slate-800">
               <h3 class="mb-3 text-sm font-semibold">Address</h3>
-              <div v-if="patient.address?.length" class="grid gap-4 sm:grid-cols-2">
+              <div v-if="patient.address?.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <address v-for="(a, i) in patient.address" :key="i" class="text-sm not-italic">
                   <p v-if="a.use || a.type" class="term mb-1">{{ [a.use, a.type].filter(Boolean).join(' · ') }}</p>
                   <p v-if="a.text">{{ a.text }}</p>
@@ -395,10 +395,10 @@ function onTabKey(e: KeyboardEvent): void {
         <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
         <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
-      <div class="grid gap-6 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div v-for="i in 4" :key="i" class="space-y-2">
               <div class="skeleton h-3 w-20" />
               <div class="skeleton h-4 w-40" />

@@ -68,7 +68,7 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
           <AppIcon name="trash" class="size-4" /> Remove
         </button>
       </div>
-      <div class="@container grid gap-3 sm:grid-cols-6">
+      <div class="@container grid grid-cols-1 gap-3 sm:grid-cols-6">
         <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" :field="`component[${i}].name`" class="sm:col-span-3">
           <input v-bind="attrs" v-model="r.name" class="input" autocomplete="off" placeholder="Systolic blood pressure" />
         </FormField>
@@ -95,7 +95,7 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
              places in the row's six columns, as before. -->
         <div
           v-if="r.valueType === 'quantity'"
-          class="grid gap-3 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+          class="grid grid-cols-1 gap-3 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
           data-quantity-row
         >
           <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">

@@ -55,7 +55,7 @@ onMounted(load)
           </div>
           <StatusBadge :tone="profile.active ? 'success' : 'neutral'" dot>{{ profile.active ? 'Active' : 'Deactivated' }}</StatusBadge>
         </div>
-        <dl class="grid gap-5 p-5 sm:grid-cols-2">
+        <dl class="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2">
           <div class="sm:col-span-2">
             <dt class="term">Roles</dt>
             <dd class="mt-2 space-y-2">
