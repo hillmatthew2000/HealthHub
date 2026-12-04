@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
 import type { Observation, Patient } from '@/api/types'
@@ -49,6 +49,8 @@ const readOnly = computed(() => (isEdit.value ? !auth.can('observations', 'updat
 
 const form = ref<ObservationForm>(emptyObservationForm())
 const original = ref<Observation | null>(null)
+// The Unit field's id, so its hint can sit under the Value and Unit row.
+const unitId = `f-${useId()}`
 const errors = ref<Errors>({})
 const loadError = ref<unknown>(null)
 const submitError = ref<unknown>(null)
@@ -327,7 +329,7 @@ const backLabel = computed(() => {
         </FormSection>
 
         <FormSection title="Result">
-          <div class="grid gap-4 sm:grid-cols-6">
+          <div class="@container grid gap-4 sm:grid-cols-6">
             <FormField v-slot="{ attrs }" label="Value type" class="sm:col-span-2">
               <select v-bind="attrs" v-model="form.valueType" class="input">
                 <option value="quantity">Quantity</option>
@@ -345,12 +347,21 @@ const backLabel = computed(() => {
                   <option v-for="c in COMPARATORS" :key="c" :value="c">{{ c }}</option>
                 </select>
               </FormField>
-              <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
-                <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
-              </FormField>
-              <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2" hint="A UCUM unit, such as mmol/L.">
-                <input v-bind="attrs" v-model="form.quantityUnit" class="input" />
-              </FormField>
+              <!-- Value and Unit share a row on phones where the card has room
+                   (a container query at 16rem, which a 360 pixel screen gives)
+                   and stack below that. There the unit hint runs under the
+                   row rather than wrapping in the narrow Unit column. From sm
+                   up a subgrid keeps their places in the six columns, with the
+                   hint under Unit, as before. -->
+              <div class="grid gap-4 max-sm:@min-[16rem]:grid-cols-2 sm:col-span-3 sm:grid-cols-subgrid" data-quantity-row>
+                <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
+                  <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
+                </FormField>
+                <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+                  <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
+                </FormField>
+                <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-2 sm:col-span-2 sm:col-start-2">A UCUM unit, such as mmol/L.</p>
+              </div>
             </template>
             <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />

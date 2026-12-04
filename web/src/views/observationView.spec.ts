@@ -372,3 +372,57 @@ describe('new observation back link', () => {
     expect(link.getAttribute('href')).toBe('/observations')
   })
 })
+
+describe('observation value and unit on phones', () => {
+  function resultRow(el: HTMLElement): HTMLElement {
+    const result = byText<HTMLElement>(el, 'h2', 'Result')!.closest('section')!
+    return result.querySelector<HTMLElement>('[data-quantity-row]')!
+  }
+
+  it('keeps value and unit together, on one row where the card has room, with the unit hint under the row', async () => {
+    const el = await open(['admin'])
+    const row = resultRow(el)
+    const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
+    expect(labels).toEqual(['Value', 'Unit'])
+    // Two columns on phones once the card is 16rem wide, stacked below that,
+    // and their own places in the six columns from sm up.
+    expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-2')
+    expect(row.className).toContain('sm:grid-cols-subgrid')
+    expect(row.parentElement!.className).toContain('@container')
+    for (const input of row.querySelectorAll('input')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+
+    // The hint spans the row on phones and still describes the Unit field.
+    const unit = document.getElementById(row.querySelectorAll('label')[1]!.htmlFor) as HTMLInputElement
+    expect(unit.value).toBe('mmol/L')
+    const hint = document.getElementById(unit.getAttribute('aria-describedby')!)!
+    expect(hint.textContent).toBe('A UCUM unit, such as mmol/L.')
+    expect(hint.parentElement).toBe(row)
+    expect(hint.className).toContain('max-sm:@min-[16rem]:col-span-2')
+  })
+
+  it('names a value error under Value and keeps the hint for Unit', async () => {
+    const el = await open(['admin'])
+    const row = resultRow(el)
+    const value = document.getElementById(row.querySelectorAll('label')[0]!.htmlFor) as HTMLInputElement
+    value.value = 'abc'
+    value.dispatchEvent(new Event('input'))
+    value.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await flush()
+    const error = document.getElementById(value.getAttribute('aria-describedby')!)!
+    expect(error.textContent).toContain('Value')
+    expect(error.closest('[data-field="valueQuantity"]')).not.toBeNull()
+    const unit = document.getElementById(row.querySelectorAll('label')[1]!.htmlFor) as HTMLInputElement
+    expect(document.getElementById(unit.getAttribute('aria-describedby')!)!.textContent).toBe('A UCUM unit, such as mmol/L.')
+  })
+
+  it('leaves the row out for a value that is not a quantity', async () => {
+    const el = await open(['admin'])
+    const result = byText<HTMLElement>(el, 'h2', 'Result')!.closest('section')!
+    const type = [...result.querySelectorAll('label')].find((l) => l.textContent!.trim() === 'Value type')!
+    const select = document.getElementById(type.htmlFor) as HTMLSelectElement
+    select.value = 'string'
+    select.dispatchEvent(new Event('change'))
+    await flush()
+    expect(result.querySelector('[data-quantity-row]')).toBeNull()
+  })
+})
