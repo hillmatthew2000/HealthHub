@@ -1,8 +1,40 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useToastStore, type Toast } from '@/stores/toast'
 import AppIcon, { type IconName } from './AppIcon.vue'
 
 const toasts = useToastStore()
+
+// Toasts never take focus when they appear. A keyboard user who moves into
+// one, to read it or dismiss it, came from somewhere on the page; when the
+// toast goes (dismissed, or pushed out by newer ones) focus goes back there
+// instead of falling to the page body. If that control has gone too, the
+// next toast takes it, else the page's main content. Escape dismisses the
+// toast that has focus, like the button.
+const host = ref<HTMLElement | null>(null)
+let cameFrom: HTMLElement | null = null
+
+function onFocusIn(e: FocusEvent): void {
+  const from = e.relatedTarget
+  if (from instanceof HTMLElement && !host.value?.contains(from)) cameFrom = from
+}
+
+function canTakeFocus(el: HTMLElement | null): el is HTMLElement {
+  if (!el?.isConnected || (el as HTMLButtonElement).disabled || el.closest('[hidden], [inert]')) return false
+  return typeof el.checkVisibility !== 'function' || el.checkVisibility()
+}
+
+function onBeforeLeave(el: Element): void {
+  // A toast stays in place while it fades out: it is no place to send focus.
+  el.setAttribute('data-leaving', '')
+  if (!el.contains(document.activeElement)) return
+  const back = cameFrom
+  const nextToast = [...(host.value?.querySelectorAll<HTMLElement>('[data-toast-dismiss]') ?? [])].find((b) => !b.closest('[data-leaving]'))
+  const target = [back, nextToast ?? null, document.getElementById('main'), document.getElementById('page-title')].find(canTakeFocus)
+  // Once back on the page, the next visit to a toast starts from wherever that is.
+  if (target !== nextToast) cameFrom = null
+  target?.focus({ preventScroll: true })
+}
 
 const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: string; label: string }> = {
   success: { icon: 'check', accent: 'border-l-emerald-500', iconCls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300', label: 'Success' },
@@ -13,6 +45,7 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
 
 <template>
   <div
+    ref="host"
     aria-live="polite"
     class="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6 print:hidden"
   >
@@ -21,6 +54,7 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
       enter-active-class="transition duration-200 ease-out"
       leave-to-class="opacity-0"
       leave-active-class="transition duration-150 ease-in"
+      @before-leave="onBeforeLeave"
     >
       <div
         v-for="t in toasts.toasts"
@@ -32,8 +66,9 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
         ]"
         @mouseenter="toasts.pause(t.id)"
         @mouseleave="toasts.resume(t.id)"
-        @focusin="toasts.pause(t.id)"
+        @focusin="(e: FocusEvent) => (onFocusIn(e), toasts.pause(t.id))"
         @focusout="toasts.resume(t.id)"
+        @keydown.esc="toasts.dismiss(t.id)"
       >
         <span :class="['flex size-7 shrink-0 items-center justify-center rounded-full', styles[t.kind].iconCls]">
           <AppIcon :name="styles[t.kind].icon" class="size-4" />
@@ -45,6 +80,7 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
           type="button"
           class="-m-1 flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
           aria-label="Dismiss notification"
+          data-toast-dismiss
           @click="toasts.dismiss(t.id)"
         >
           <AppIcon name="x" class="size-4" />
