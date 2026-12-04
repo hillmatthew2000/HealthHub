@@ -279,7 +279,7 @@ onMounted(() => void loadUsers())
                 </td>
                 <td role="cell" data-label="Records">
                   <span v-if="e.resourceIds.length === 0" class="text-muted">None</span>
-                  <span v-else class="flex flex-wrap justify-end gap-1 md:justify-start">
+                  <span v-else class="flex flex-wrap items-center justify-end gap-1 md:justify-start">
                     <template v-for="id in e.resourceIds.slice(0, 3)" :key="id">
                       <RouterLink
                         v-if="resourceLink(e.resourceType, id) && e.action !== 'delete'"
