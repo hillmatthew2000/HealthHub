@@ -95,6 +95,91 @@ describe('patient record tabs', () => {
   })
 })
 
+describe('patient record observations page in the address', () => {
+  const glucose: Observation = {
+    id: '44444444-4444-4444-8444-444444444444',
+    status: 'final',
+    code: { text: 'Glucose' },
+    subject: { reference: `Patient/${ID}` },
+    effectiveDateTime: '2026-11-30T10:00:00Z',
+    createdAt: '',
+    updatedAt: '',
+  }
+  const pageOf = (n: number, limit = 20, total = 45): Page<Observation> => ({ data: [glucose], page: n, limit, total, totalPages: Math.ceil(total / limit) })
+  const query = () => mounted!.router.currentRoute.value.query
+
+  it('opens on the tab and page the address names, as after a reload', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const list = vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => pageOf(q?.page ?? 1, q?.limit ?? 20))
+    await open()
+    await mounted!.router.push(`/patients/${ID}?tab=observations&page=2&limit=10`)
+    await settle()
+    expect(tab(mounted!.el).getAttribute('aria-selected')).toBe('true')
+    expect(list).toHaveBeenLastCalledWith(ID, { page: 2, limit: 10 })
+  })
+
+  it('records the tab, page and rows per page as they change, and drops them on the overview', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const list = vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => pageOf(q?.page ?? 1, q?.limit ?? 20))
+    const el = await open()
+    tab(el).click()
+    await settle()
+    expect(query()).toEqual({ tab: 'observations' })
+
+    el.querySelector<HTMLButtonElement>('#panel-observations [aria-label="Next page"]')!.click()
+    await settle()
+    expect(query()).toEqual({ tab: 'observations', page: '2' })
+    expect(list).toHaveBeenLastCalledWith(ID, { page: 2, limit: 20 })
+
+    el.querySelector<HTMLButtonElement>('#tab-overview')!.click()
+    await settle()
+    expect(query()).toEqual({})
+    // The page shown last comes back with the tab.
+    tab(el).click()
+    await settle()
+    expect(query()).toEqual({ tab: 'observations', page: '2' })
+
+    const rows = el.querySelector<HTMLSelectElement>('#panel-observations select')!
+    rows.value = '50'
+    rows.dispatchEvent(new Event('change'))
+    await settle()
+    expect(query()).toEqual({ tab: 'observations', limit: '50' })
+    expect(list).toHaveBeenLastCalledWith(ID, { page: 1, limit: 50 })
+  })
+
+  it('returns to the same page on Back from another page', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const list = vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => pageOf(q?.page ?? 1, q?.limit ?? 20))
+    const el = await open()
+    tab(el).click()
+    await settle()
+    el.querySelector<HTMLButtonElement>('#panel-observations [aria-label="Next page"]')!.click()
+    await settle()
+    // Opening an observation leaves the record, and Back returns to it.
+    await mounted!.router.push('/observations/44444444-4444-4444-8444-444444444444')
+    await settle()
+    mounted!.router.back()
+    await new Promise((r) => setTimeout(r, 20))
+    await settle()
+    expect(mounted!.router.currentRoute.value.fullPath).toBe(`/patients/${ID}?tab=observations&page=2`)
+    expect(tab(mounted!.el).getAttribute('aria-selected')).toBe('true')
+    expect(list).toHaveBeenLastCalledWith(ID, { page: 2, limit: 20 })
+  })
+
+  it('opens on the overview for an address with an unknown tab or a bad page', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const list = vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => pageOf(q?.page ?? 1, q?.limit ?? 20))
+    const el = await open()
+    await mounted!.router.push(`/patients/${ID}?tab=notes&page=2`)
+    await settle()
+    expect(tab(el).getAttribute('aria-selected')).toBe('false')
+    expect(list).toHaveBeenCalledTimes(1)
+    await mounted!.router.push(`/patients/${ID}?tab=observations&page=0&limit=9999`)
+    await settle()
+    expect(list).toHaveBeenLastCalledWith(ID, { page: 1, limit: 20 })
+  })
+})
+
 describe('patient record while it loads', () => {
   it('holds the header buttons and tabs this role will see, so nothing moves when it arrives', async () => {
     vi.spyOn(api.patients, 'get').mockReturnValue(new Promise(() => {}))

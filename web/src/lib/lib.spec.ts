@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Observation, ObservationComponent, Patient } from '@/api/types'
 import { normalizeBaseUrl, readRuntimeConfig } from '@/config'
-import { safeRedirect } from '@/router'
+import { safeRedirect, scrollFor } from '@/router'
 import { can } from './permissions'
 import { shiftRowKeys } from './fieldValidation'
 import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm, validatePatientForm } from './patientForm'
@@ -76,6 +76,24 @@ describe('safeRedirect', () => {
     expect(safeRedirect('/\\evil.example')).toBe('/')
     expect(safeRedirect('https://evil.example')).toBe('/')
     expect(safeRedirect(undefined)).toBe('/')
+  })
+})
+
+describe('scrollFor', () => {
+  const at = (path: string, query: Record<string, string> = {}) => ({ path, query })
+
+  it('returns to the saved place on Back and Forward, and starts a new page or page of results at the top', () => {
+    expect(scrollFor(at('/patients'), at('/'), { left: 0, top: 640 })).toEqual({ left: 0, top: 640 })
+    expect(scrollFor(at('/patients'), at('/'), null)).toEqual({ top: 0 })
+    expect(scrollFor(at('/patients', { page: '2' }), at('/patients'), null)).toEqual({ top: 0 })
+    expect(scrollFor(at('/patients/p1', { tab: 'observations', page: '2' }), at('/patients/p1', { tab: 'observations' }), null)).toEqual({ top: 0 })
+  })
+
+  it('stays put when only a patient record tab changes', () => {
+    expect(scrollFor(at('/patients/p1', { tab: 'observations' }), at('/patients/p1'), null)).toBe(false)
+    expect(scrollFor(at('/patients/p1'), at('/patients/p1', { tab: 'observations', page: '2' }), null)).toBe(false)
+    // Another patient's record starts at the top, whatever its tab.
+    expect(scrollFor(at('/patients/p2', { tab: 'observations' }), at('/patients/p1'), null)).toEqual({ top: 0 })
   })
 })
 

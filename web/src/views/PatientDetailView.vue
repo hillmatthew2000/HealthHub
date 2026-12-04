@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { age, formatDate, formatDateTime, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
-import { RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
+import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
@@ -26,6 +26,7 @@ const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
 const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
 
 const patient = ref<Patient | null>(null)
 const error = ref<unknown>(null)
@@ -101,20 +102,56 @@ watch(() => props.id, () => {
   obs.value = null
   obsCount.value = null
   obsPage.value = 1
+  obsLimit.value = 20
   void load()
   void loadCount()
 }, { immediate: true })
 
-watch([tab, obsPage, obsLimit], () => {
-  if (tab.value === 'observations') void loadObservations()
-})
+// The open tab and the observations page live in the address, as on the
+// other lists, so Back from an observation, Forward and reload all return to
+// the same page: ?tab=observations&page=2. Without a tab the record opens on
+// the overview, and the observations page last shown is kept for when the
+// tab is opened again.
+watch(
+  () => route.query,
+  (q) => {
+    // The page being left sees the next page's address first: ignore it.
+    if (route.params.id !== props.id) return
+    const observations = canObservations.value && qs(q, 'tab') === 'observations'
+    tab.value = observations ? 'observations' : 'overview'
+    if (!observations) return
+    obsPage.value = qint(q, 'page', 1)
+    obsLimit.value = qint(q, 'limit', 20, 1, 100)
+  },
+  { immediate: true },
+)
+
+/** Shows a tab, and for observations a page of them, and records it in the address. */
+function show(to: 'overview' | 'observations', page = obsPage.value, limit = obsLimit.value): void {
+  tab.value = to
+  obsPage.value = page
+  obsLimit.value = limit
+  const query =
+    to === 'observations'
+      ? compactQuery({ tab: to, page: page > 1 ? page : undefined, limit: limit === 20 ? undefined : limit })
+      : {}
+  void replaceQuery(router, query)
+}
+
+watch(
+  [() => props.id, tab, obsPage, obsLimit],
+  () => {
+    if (tab.value === 'observations') void loadObservations()
+  },
+  { immediate: true },
+)
 
 // Observations removed elsewhere can leave the page shown past the end.
 const obsPastEnd = computed(() => isPastEnd(obs.value))
 const focusAfterObservations = useFocusAfterLoad(obsLoading)
 
 function goToObservationsPage(n: number): void {
-  obsPage.value = n
+  show('observations', n)
   focusAfterObservations(...RESULTS_FOCUS)
 }
 
@@ -135,7 +172,7 @@ async function remove(): Promise<void> {
 function onTabKey(e: KeyboardEvent): void {
   if (!canObservations.value) return
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    tab.value = tab.value === 'overview' ? 'observations' : 'overview'
+    show(tab.value === 'overview' ? 'observations' : 'overview')
     document.getElementById(`tab-${tab.value}`)?.focus()
   }
 }
@@ -200,7 +237,7 @@ function onTabKey(e: KeyboardEvent): void {
               ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
-          @click="tab = 'overview'"
+          @click="show('overview')"
         >
           Overview
         </button>
@@ -218,7 +255,7 @@ function onTabKey(e: KeyboardEvent): void {
               ? 'border-brand-600 text-brand-800 dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
           ]"
-          @click="tab = 'observations'"
+          @click="show('observations')"
         >
           Observations<span
             v-if="obsCount !== null"
@@ -330,8 +367,8 @@ function onTabKey(e: KeyboardEvent): void {
               :limit="obs.limit"
               :total="obs.total"
               :total-pages="obs.totalPages"
-              @update:page="(p) => (obsPage = p)"
-              @update:limit="(l) => ((obsLimit = l), (obsPage = 1))"
+              @update:page="(p) => show('observations', p)"
+              @update:limit="(l) => show('observations', 1, l)"
             />
           </template>
         </div>

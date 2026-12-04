@@ -123,10 +123,26 @@ export function guard(to: RouteLocationNormalized) {
   return true
 }
 
+/**
+ * Where the page scrolls after a navigation. Back and Forward return to where
+ * the page was; a new page or a new page of results starts at the top. A
+ * patient record's tabs only change ?tab, so switching them stays put, as it
+ * did before the tab was in the address. Exported for tests.
+ */
+export function scrollFor(
+  to: Pick<RouteLocationNormalized, 'path' | 'query'>,
+  from: Pick<RouteLocationNormalized, 'path' | 'query'>,
+  saved: { left: number; top: number } | null,
+): { left?: number; top: number } | false {
+  if (saved) return saved
+  if (to.path === from.path && (to.query.tab ?? '') !== (from.query.tab ?? '')) return false
+  return { top: 0 }
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
+  scrollBehavior: scrollFor,
 })
 
 router.beforeEach(guard)
