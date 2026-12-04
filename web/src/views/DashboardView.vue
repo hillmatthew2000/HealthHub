@@ -291,8 +291,8 @@ onBeforeUnmount(health.stop)
                 class="flex flex-col gap-2 px-5 py-3.5 hover:bg-slate-50 focus-visible:-outline-offset-2 sm:flex-row sm:items-center sm:gap-4 dark:hover:bg-slate-800/50"
               >
                 <div class="min-w-0 flex-1">
-                  <p class="truncate font-medium text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
-                  <p class="text-muted truncate text-xs">
+                  <p class="font-medium break-words text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
+                  <p class="text-muted text-xs break-words">
                     {{ patientNames.nameOf(observationPatientId(o)) ?? `Patient ${shortId(observationPatientId(o))}` }}
                     · <RelativeTime :value="o.effectiveDateTime" />
                   </p>
