@@ -263,7 +263,7 @@ onMounted(() => void loadUsers())
                   <button
                     v-if="e.actorId"
                     type="button"
-                    class="link text-left"
+                    class="link inline-flex min-h-6 items-center text-left"
                     :title="'Show only events by ' + (users.get(e.actorId) ? userName(users.get(e.actorId)) : e.actorId)"
                     @click="filterBy('actor', e.actorId)"
                   >
@@ -284,12 +284,12 @@ onMounted(() => void loadUsers())
                       <RouterLink
                         v-if="resourceLink(e.resourceType, id) && e.action !== 'delete'"
                         :to="resourceLink(e.resourceType, id)!"
-                        class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-brand-950/60 dark:hover:text-brand-200"
+                        class="inline-flex min-h-6 items-center rounded bg-slate-100 px-1.5 font-mono text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-brand-950/60 dark:hover:text-brand-200"
                         :title="id"
                       >
                         {{ shortId(id) }}
                       </RouterLink>
-                      <span v-else class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800" :title="id">{{ shortId(id) }}</span>
+                      <span v-else class="inline-flex min-h-6 items-center rounded bg-slate-100 px-1.5 font-mono text-xs dark:bg-slate-800" :title="id">{{ shortId(id) }}</span>
                     </template>
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
