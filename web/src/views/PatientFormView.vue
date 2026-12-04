@@ -191,7 +191,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
         <fieldset
           v-for="(t, i) in form.telecom"
           :key="rowKey(t)"
-          class="grid grid-cols-1 items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
+          class="grid grid-cols-1 items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_5rem_1fr] md:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
         >
           <legend class="sr-only">Contact {{ i + 1 }}</legend>
           <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" :field="`telecom[${i}].system`" required>
@@ -199,7 +199,15 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
               <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ titleCase(s) }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Value" :error="err(`telecom[${i}].value`)" :field="`telecom[${i}].value`" required>
+          <!-- From 640 to 767 pixels, Value takes the rest of the first line and Use, Rank and Remove move to a second, so an email address fits. -->
+          <FormField
+            v-slot="{ attrs }"
+            class="sm:col-span-2 md:col-span-1"
+            label="Value"
+            :error="err(`telecom[${i}].value`)"
+            :field="`telecom[${i}].value`"
+            required
+          >
             <input v-bind="attrs" v-model="t.value" class="input" maxlength="254" :type="t.system === 'email' ? 'email' : t.system === 'url' ? 'url' : 'text'" />
           </FormField>
           <FormField v-slot="{ attrs }" label="Use" :error="err(`telecom[${i}].use`)" :field="`telecom[${i}].use`">
