@@ -5,12 +5,14 @@ import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatDateTime, formatName, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, formatDateTime, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
+import { RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -106,6 +108,15 @@ watch(() => props.id, () => {
 watch([tab, obsPage, obsLimit], () => {
   if (tab.value === 'observations') void loadObservations()
 })
+
+// Observations removed elsewhere can leave the page shown past the end.
+const obsPastEnd = computed(() => isPastEnd(obs.value))
+const focusAfterObservations = useFocusAfterLoad(obsLoading)
+
+function goToObservationsPage(n: number): void {
+  obsPage.value = n
+  focusAfterObservations(...RESULTS_FOCUS)
+}
 
 async function remove(): Promise<void> {
   deleting.value = true
@@ -300,11 +311,12 @@ function onTabKey(e: KeyboardEvent): void {
       >
         <h2 class="mb-2 hidden text-base font-semibold print:block">Observations</h2>
         <ListStatus :page="obs" :loading="obsLoading" :noun="['observation', 'observations']" />
-        <div class="table-card">
+        <div class="table-card" data-results>
           <ProblemAlert v-if="obsError" panel :error="obsError" :retry="loadObservations" />
           <template v-else>
             <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
-            <EmptyState v-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
+            <ListPastEnd v-if="obs && obsPastEnd" :page="obs" :noun="['observation', 'observations']" @go="goToObservationsPage" />
+            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
               Results recorded for {{ patientName(patient) }} appear here.
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
@@ -313,7 +325,7 @@ function onTabKey(e: KeyboardEvent): void {
               </template>
             </EmptyState>
             <PaginationBar
-              v-if="obs && obs.total > 0"
+              v-if="obs && obs.total > 0 && !obsPastEnd"
               :page="obs.page"
               :limit="obs.limit"
               :total="obs.total"

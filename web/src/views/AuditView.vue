@@ -4,12 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
-import { shortId, titleCase, userName } from '@/lib/format'
-import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { isPastEnd, shortId, titleCase, userName } from '@/lib/format'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -35,6 +36,16 @@ const hasFilters = computed(() => keys.some((k) => qs(route.query, k)))
 const activeFilters = computed(() => keys.filter((k) => qs(route.query, k)).length)
 // On phones the filter form starts collapsed so results are visible first.
 const filtersOpen = ref(false)
+
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  apply({ page: n > 1 ? n : undefined })
+  focusAfterLoad(...RESULTS_FOCUS)
+}
 
 const actionTones: Record<string, Tone> = { create: 'success', read: 'info', list: 'neutral', update: 'warning', delete: 'danger' }
 
@@ -228,7 +239,7 @@ onMounted(() => void loadUsers())
     </form>
 
     <ListStatus :page="page" :loading="loading" :noun="['audit event', 'audit events']" :filtered="hasFilters" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <div v-if="page?.data.length !== 0" class="table-scroll">
@@ -289,7 +300,8 @@ onMounted(() => void loadUsers())
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['audit event', 'audit events']" :filtered="hasFilters" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
           <template v-if="hasFilters">No events match these filters. Try a wider date range.</template>
           <template v-else>Events appear here as staff use HealthHub.</template>
           <template v-if="hasFilters" #actions>
@@ -297,7 +309,7 @@ onMounted(() => void loadUsers())
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"

@@ -5,12 +5,13 @@ import { api } from '@/api'
 import type { Gender, Page, Patient, PatientQuery } from '@/api/types'
 import { GENDERS } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { age, formatDate, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { parsePatientSearch } from '@/lib/patientForm'
 import { collapseSpaces, describeGivenFamily, givenFamilySearch, matchesGivenNames } from '@/lib/patientSearch'
-import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -127,6 +128,16 @@ const appliedText = computed(() => collapseSpaces(qs(route.query, 'q')))
 
 const hasFilters = computed(() => !!(qs(route.query, 'q') || qs(route.query, 'gender') || qs(route.query, 'active')))
 
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  apply({ page: n > 1 ? n : undefined })
+  focusAfterLoad(...RESULTS_FOCUS)
+}
+
 /** Why a search found nobody, naming what was searched, and what to try next. */
 const noMatchText = computed(() => {
   const narrowed = !!(qs(route.query, 'gender') || qs(route.query, 'active'))
@@ -226,7 +237,7 @@ watch(
     </form>
 
     <ListStatus :page="page" :loading="loading" :noun="['patient', 'patients']" :filtered="hasFilters" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <p
@@ -277,7 +288,8 @@ watch(
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['patient', 'patients']" :filtered="hasFilters" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
           <template v-if="appliedSplit && familyTotal > 0">
             {{ familyTotal === 1 ? 'The one patient' : `None of the ${familyTotal} patients` }} with the family name "{{ appliedSplit.family }}"
             {{ familyTotal === 1 ? 'does not have' : 'has' }} a given name starting "{{ appliedSplit.given.join(' ') }}".
@@ -300,7 +312,7 @@ watch(
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"
