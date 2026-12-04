@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import css from './style.css?inline'
 import loginView from './views/LoginView.vue?raw'
-import { contrast, resolve, ruleColors } from './test/styles'
+import { contrast, flatten, resolve, ruleColors } from './test/styles'
 
 // The compiled stylesheet, checked for the contrast of the edges and rings
 // that show where a control is (WCAG 1.4.11 asks for 3:1).
@@ -39,6 +39,29 @@ describe('stylesheet contrast', () => {
       }
     })
 
+    it(`draws the red edge of an invalid field at least 3:1 in the ${theme} theme`, () => {
+      const rule = ruleColors(css, ".input[aria-invalid='true']")
+      const edge = resolve(css, rule[theme]['border-color'] ?? rule.light['border-color']!)
+      expect(edge).toBe(resolve(css, 'var(--color-red-500)'))
+      for (const [where, bg] of Object.entries(surfaces(theme))) {
+        expect(contrast(edge, bg), `invalid field edge on the ${where}`).toBeGreaterThanOrEqual(3)
+      }
+    })
+
+    it(`draws the border of a checked choice at least 3:1 in the ${theme} theme`, () => {
+      // The border sits between the card around the choice and the choice's
+      // own checked fill, so it needs 3:1 against both.
+      const checked = ruleColors(css, '.choice', '&:has(*:is(:checked))')
+      const pick = (property: string) => checked[theme][property] ?? checked.light[property]!
+      const edge = resolve(css, pick('border-color'))
+      const card = surfaces(theme).card
+      const fill = flatten(resolve(css, pick('background-color')), card)
+      expect(contrast(edge, card), 'checked choice edge on the card').toBeGreaterThanOrEqual(3)
+      expect(contrast(edge, fill), 'checked choice edge on its own fill').toBeGreaterThanOrEqual(3)
+      // A checked choice must look different from an unchecked one.
+      expect(edge).not.toBe(color('.choice', theme, 'border-color'))
+    })
+
     it(`draws the focus ring at least 3:1 in the ${theme} theme`, () => {
       const ring = color(':focus-visible', theme, 'outline-color')
       for (const [where, bg] of Object.entries(surfaces(theme))) {
@@ -46,6 +69,12 @@ describe('stylesheet contrast', () => {
       }
     })
   }
+
+  it('reads the dark checked fill as the colour it shows over the card', () => {
+    expect(flatten('color-mix(in srgb, #000000 40%, transparent)', '#ffffff')).toBe('#999999')
+    expect(flatten('#123456', '#ffffff')).toBe('#123456')
+    expect(ruleColors(css, '.choice', '&:has(*:is(:checked))').dark['background-color']).toMatch(/^color-mix\(in srgb, /)
+  })
 
   it('takes the light field edge from its named theme colour', () => {
     expect(ruleColors(css, '.input').light['border-color']).toBe('var(--color-field-edge)')

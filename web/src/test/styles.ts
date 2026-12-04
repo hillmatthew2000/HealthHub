@@ -6,7 +6,13 @@ type Rgb = [number, number, number]
 
 // Finds a top-level rule by its exact selector and returns the declarations
 // it sets directly and those under its dark variant, as Tailwind nests them.
-export function ruleColors(css: string, selector: string): { light: Record<string, string>; dark: Record<string, string> } {
+// With a state, such as '&:has(*:is(:checked))', it returns the declarations
+// nested under that state instead, in each theme.
+export function ruleColors(
+  css: string,
+  selector: string,
+  state?: string,
+): { light: Record<string, string>; dark: Record<string, string> } {
   const start = new RegExp(`(^|\\n)\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`).exec(css)
   if (!start) throw new Error(`no rule for ${selector}`)
   const light: Record<string, string> = {}
@@ -28,8 +34,11 @@ export function ruleColors(css: string, selector: string): { light: Record<strin
       if (at > 0) {
         const name = text.slice(0, at).trim()
         const value = text.slice(at + 1).trim()
-        if (path.length === 0) light[name] = value
-        else if (path.length === 1 && path[0] === '&:where(.dark, .dark *)') dark[name] = value
+        const want = state ? [state] : []
+        const darkPath = ['&:where(.dark, .dark *)', ...want]
+        const same = (p: string[]) => p.length === path.length && p.every((x, n) => x === path[n])
+        if (same(want)) light[name] = value
+        else if (same(darkPath)) dark[name] = value
       }
       text = ''
     } else {
@@ -74,6 +83,19 @@ export function linearRgb(color: string): Rgb {
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ].map((c) => Math.min(1, Math.max(0, c))) as Rgb
+}
+
+// The colour a translucent colour shows over a background, for the
+// color-mix(in srgb, <colour> N%, transparent) fallbacks Tailwind writes for
+// opacity modifiers. Other values come back as they are.
+export function flatten(value: string, background: string): string {
+  const mix = /^color-mix\(in srgb, (.+) ([\d.]+)%, transparent\)$/.exec(value.trim())
+  if (!mix) return value.trim()
+  const alpha = Number(mix[2]) / 100
+  const encode = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+  const fg = linearRgb(mix[1]!).map(encode)
+  const bg = linearRgb(background).map(encode)
+  return `#${fg.map((c, i) => Math.round((c * alpha + bg[i]! * (1 - alpha)) * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
 // The WCAG contrast ratio between two colours.
