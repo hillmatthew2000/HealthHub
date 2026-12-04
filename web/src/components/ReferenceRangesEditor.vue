@@ -10,14 +10,17 @@ import ReferenceRanges from './ReferenceRanges.vue'
 
 // Edits an observation's reference ranges: each range's limits, unit and
 // description. Who a stored range applies to (an age band, a sex, a type)
-// is shown and kept as recorded.
+// is shown and kept as recorded. Each limit carries its error key as field,
+// so the form's useFieldValidation checks it when the user leaves it.
 
 const rows = defineModel<RangeRow[]>({ required: true })
 const props = defineProps<{ errors: Errors; defaultUnit?: string }>()
+const emit = defineEmits<{ removed: [index: number] }>()
 
 const { firstId, setAddButton, announce, add, remove } = useEditableRows(
   () => rows.value,
   (_r, i) => `Reference range ${i + 1}`,
+  (i) => emit('removed', i),
 )
 
 const err = (field: string) => fieldError(props.errors, field)
@@ -52,16 +55,16 @@ function appliesTo(r: RangeRow): string {
         <span :id="firstId(r)" tabindex="-1" class="sr-only">Reference range {{ i + 1 }}, kept as recorded</span>
       </div>
       <template v-else>
-        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Low limit" :error="err(`referenceRange[${i}].low`)">
+        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Low limit" :error="err(`referenceRange[${i}].low`)" :field="`referenceRange[${i}].low`">
           <input v-bind="attrs" v-model="r.low" class="input tabular-nums" inputmode="decimal" autocomplete="off" />
         </FormField>
-        <FormField v-slot="{ attrs }" label="High limit" :error="err(`referenceRange[${i}].high`)">
+        <FormField v-slot="{ attrs }" label="High limit" :error="err(`referenceRange[${i}].high`)" :field="`referenceRange[${i}].high`">
           <input v-bind="attrs" v-model="r.high" class="input tabular-nums" inputmode="decimal" autocomplete="off" />
         </FormField>
         <FormField v-slot="{ attrs }" label="Unit">
           <input v-bind="attrs" v-model="r.unit" class="input" autocomplete="off" />
         </FormField>
-        <FormField v-slot="{ attrs }" label="Description">
+        <FormField v-slot="{ attrs }" label="Description" :field="`referenceRange[${i}].text`">
           <input v-bind="attrs" v-model="r.text" class="input" autocomplete="off" />
         </FormField>
         <p v-if="appliesTo(r)" class="text-muted -mt-1 text-xs sm:order-last sm:col-span-full">{{ appliesTo(r) }}. Kept as recorded.</p>

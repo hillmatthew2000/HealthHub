@@ -3,6 +3,7 @@ import type { Observation, ObservationComponent, Patient } from '@/api/types'
 import { normalizeBaseUrl, readRuntimeConfig } from '@/config'
 import { safeRedirect } from '@/router'
 import { can } from './permissions'
+import { shiftRowKeys } from './fieldValidation'
 import { emptyPatientForm, formToPatientInput, parsePatientSearch, patientToForm, validatePatientForm } from './patientForm'
 import {
   KEEP_INTERPRETATION,
@@ -505,5 +506,26 @@ describe('given and family name search', () => {
   it('describes the search', () => {
     expect(describeGivenFamily({ family: 'Berg', given: ['Anna'] })).toBe('the family name "Berg" and a given name starting "Anna"')
     expect(describeGivenFamily({ family: 'Berg', given: ['Anna', 'M'] })).toBe('the family name "Berg" and given names starting "Anna M"')
+  })
+})
+
+describe('shiftRowKeys', () => {
+  it('drops the removed row and moves the later rows up, leaving other keys alone', () => {
+    const errors = {
+      code: 'is required',
+      referenceRange: 'must have at most 10 items',
+      'referenceRange[0].low': 'a',
+      'referenceRange[1].low': 'b',
+      'referenceRange[2].high': 'c',
+      'component[1].code': 'd',
+    }
+    expect(shiftRowKeys(errors, 'referenceRange', 1)).toEqual({
+      code: 'is required',
+      referenceRange: 'must have at most 10 items',
+      'referenceRange[0].low': 'a',
+      'referenceRange[1].high': 'c',
+      'component[1].code': 'd',
+    })
+    expect(shiftRowKeys({ 'telecom[0].value': 'x', 'telecomX[1]': 'y' }, 'telecom', 0)).toEqual({ 'telecomX[1]': 'y' })
   })
 })

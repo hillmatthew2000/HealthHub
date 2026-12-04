@@ -126,9 +126,21 @@ async function init(): Promise<void> {
 watch(() => props.id, () => void init(), { immediate: true })
 
 const err = (field: string) => fieldError(errors.value, field)
-// Fields are checked as the user leaves them, and all of them on save. A
-// description is enough without a code, so filling it settles the code.
-const checks = useFieldValidation(() => validateObservationForm(form.value), errors, { dependents: { 'code.text': ['code'] } })
+// Fields are checked as the user leaves them, and all of them on save,
+// reference range and component rows included. Some settle another field:
+// a description is enough without a code; a range's description or either
+// limit settles "low or high is required", and each limit settles "must not
+// be lower than the low limit"; a component's name settles its code.
+const checks = useFieldValidation(() => validateObservationForm(form.value), errors, { dependents: dependentFields })
+
+function dependentFields(field: string): string[] {
+  if (field === 'code.text') return ['code']
+  const range = /^referenceRange\[(\d+)\]\./.exec(field)
+  if (range) return [`referenceRange[${range[1]}].low`, `referenceRange[${range[1]}].high`]
+  const part = /^component\[(\d+)\]\.name$/.exec(field)
+  if (part) return [`component[${part[1]}].code`]
+  return []
+}
 
 async function submit(): Promise<void> {
   submitError.value = null
@@ -373,8 +385,13 @@ const backLabel = computed(() => {
           </div>
         </FormSection>
 
-        <ReferenceRangesEditor v-model="form.referenceRange" :errors="errors" :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''" />
-        <ObservationComponentsEditor v-model="form.component" :errors="errors" />
+        <ReferenceRangesEditor
+          v-model="form.referenceRange"
+          :errors="errors"
+          :default-unit="form.valueType === 'quantity' ? form.quantityUnit : ''"
+          @removed="(i) => checks.rowRemoved('referenceRange', i)"
+        />
+        <ObservationComponentsEditor v-model="form.component" :errors="errors" @removed="(i) => checks.rowRemoved('component', i)" />
       </fieldset>
 
       <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

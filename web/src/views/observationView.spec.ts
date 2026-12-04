@@ -205,6 +205,111 @@ describe('observation form reference ranges and components', () => {
   })
 })
 
+describe('observation rows checked on leaving a field', () => {
+  function field(root: ParentNode, label: string, nth = 0): HTMLInputElement {
+    const labels = [...root.querySelectorAll('label')].filter((l) => l.textContent?.replace('*', '').trim() === label)
+    return document.getElementById(labels[nth]!.htmlFor) as HTMLInputElement
+  }
+  function section(el: HTMLElement, title: string): HTMLElement {
+    return byText<HTMLElement>(el, 'h2', title)!.closest('section')!
+  }
+  /** Types as a user would: input events, staying in the field. */
+  async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.focus()
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+  }
+  /** Leaves a field for another, as Tab would. */
+  async function leave(input: HTMLInputElement, to: Element | null = null): Promise<void> {
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }))
+    await flush()
+  }
+  const invalid = (input: HTMLInputElement) => input.getAttribute('aria-invalid') === 'true'
+
+  it('flags a zero limit on leaving it, not while typing, and clears it once fixed', async () => {
+    const update = vi.spyOn(api.observations, 'update')
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    const low = field(ranges, 'Low limit')
+    await type(low, '0')
+    expect(invalid(low)).toBe(false)
+    await leave(low, field(ranges, 'High limit'))
+    expect(invalid(low)).toBe(true)
+    expect(ranges.textContent).toContain('Low limit cannot be 0 yet, as the API drops it.')
+    expect(update).not.toHaveBeenCalled()
+    // Fixed: the error goes without waiting for the user to leave again.
+    await type(low, '0.5')
+    expect(invalid(low)).toBe(false)
+  })
+
+  it('flags a high limit below the low one, and settles it when the low limit changes', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    const high = field(ranges, 'High limit')
+    await type(high, '2')
+    await leave(high, field(ranges, 'Unit'))
+    expect(ranges.textContent).toContain('High limit must not be lower than the low limit')
+    const low = field(ranges, 'Low limit')
+    await type(low, '1')
+    await leave(low, high)
+    expect(invalid(high)).toBe(false)
+  })
+
+  it('says nothing for a new range the user only tabbed through, and asks for a limit once one was cleared', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    const low = field(ranges, 'Low limit', 1)
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(invalid(low)).toBe(false)
+    await type(low, '4')
+    await type(low, '')
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(ranges.textContent).toContain('Low limit or high limit is required, or add a description')
+    // A description is enough: leaving it settles the limit's error.
+    const description = field(ranges, 'Description', 1)
+    await type(description, 'Target')
+    await leave(description)
+    expect(invalid(low)).toBe(false)
+  })
+
+  it('checks component values on leaving them', async () => {
+    const el = await open(['admin'])
+    const components = section(el, 'Components')
+    byText<HTMLButtonElement>(components, 'button', 'Add component')!.click()
+    await flush()
+    await type(field(components, 'Name'), 'Systolic blood pressure')
+    const value = field(components, 'Value')
+    await type(value, 'abc')
+    await leave(value, field(components, 'Unit'))
+    expect(invalid(value)).toBe(true)
+    expect(components.textContent).toContain('Value must be a number')
+    await type(value, '142')
+    expect(invalid(value)).toBe(false)
+  })
+
+  it('keeps each error with its row when a row above it is removed', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    const low = field(ranges, 'Low limit', 1)
+    await type(low, '0')
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(invalid(field(ranges, 'Low limit', 0))).toBe(false)
+    expect(invalid(field(ranges, 'Low limit', 1))).toBe(true)
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.querySelectorAll('fieldset')).toHaveLength(1)
+    const left = field(ranges, 'Low limit')
+    expect(left.value).toBe('0')
+    expect(invalid(left)).toBe(true)
+  })
+})
+
 describe('observation page while it loads', () => {
   it('holds the status badge and the buttons this role will see, then swaps in the real ones', async () => {
     let answer: (o: Observation) => void = () => {}

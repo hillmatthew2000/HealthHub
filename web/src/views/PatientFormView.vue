@@ -71,13 +71,16 @@ const checks = useFieldValidation(() => validatePatientForm(form.value), errors)
 
 // Adding a contact or address focuses it; removing one moves focus to the
 // next row (or Add) and announces it, so keyboard users keep their place.
+// The errors of the rows after it move up with them.
 const contacts = useEditableRows(
   () => form.value.telecom,
   (_t, i) => `Contact ${i + 1}`,
+  (i) => checks.rowRemoved('telecom', i),
 )
 const addresses = useEditableRows(
   () => form.value.address,
   (_a, i) => `Address ${i + 1}`,
+  (i) => checks.rowRemoved('address', i),
 )
 
 async function focusFirstError(): Promise<void> {

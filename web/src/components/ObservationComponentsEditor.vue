@@ -16,10 +16,13 @@ import FormSection from './FormSection.vue'
 
 // Edits the parts of a multi-part observation, such as the systolic and
 // diastolic readings of a blood pressure: each part's code, value and
-// interpretation. A part's own reference ranges are kept as recorded.
+// interpretation. A part's own reference ranges are kept as recorded. Each
+// field carries its error key as field, so the form's useFieldValidation
+// checks it when the user leaves it.
 
 const rows = defineModel<ComponentRow[]>({ required: true })
 const props = defineProps<{ errors: Errors }>()
+const emit = defineEmits<{ removed: [index: number] }>()
 
 const err = (field: string) => fieldError(props.errors, field)
 
@@ -35,7 +38,7 @@ function keptRanges(r: ComponentRow): string {
   return texts.length === 1 ? `Its reference range, ${list}, is kept as recorded.` : `Its reference ranges, ${list}, are kept as recorded.`
 }
 
-const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => rows.value, heading)
+const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => rows.value, heading, (i) => emit('removed', i))
 </script>
 
 <template>
@@ -66,10 +69,10 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
         </button>
       </div>
       <div class="grid gap-3 sm:grid-cols-6">
-        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" class="sm:col-span-3">
+        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" :field="`component[${i}].name`" class="sm:col-span-3">
           <input v-bind="attrs" v-model="r.name" class="input" autocomplete="off" placeholder="Systolic blood pressure" />
         </FormField>
-        <FormField v-slot="{ attrs }" label="Code" :error="err(`component[${i}].code`)" class="sm:col-span-1">
+        <FormField v-slot="{ attrs }" label="Code" :error="err(`component[${i}].code`)" :field="`component[${i}].code`" class="sm:col-span-1">
           <input v-bind="attrs" v-model="r.code" class="input font-mono" autocomplete="off" placeholder="8480-6" />
         </FormField>
         <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-2">
@@ -93,17 +96,17 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
               <option v-for="c in COMPARATORS" :key="c" :value="c">{{ c }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueQuantity`)" class="sm:col-span-1" required>
+          <FormField v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueQuantity`)" :field="`component[${i}].valueQuantity`" class="sm:col-span-1" required>
             <input v-bind="attrs" v-model="r.quantityValue" class="input tabular-nums" inputmode="decimal" autocomplete="off" />
           </FormField>
           <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
             <input v-bind="attrs" v-model="r.quantityUnit" class="input" autocomplete="off" />
           </FormField>
         </template>
-        <FormField v-else-if="r.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueString`)" class="sm:col-span-4" required>
+        <FormField v-else-if="r.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueString`)" :field="`component[${i}].valueString`" class="sm:col-span-4" required>
           <input v-bind="attrs" v-model="r.valueString" class="input" maxlength="10000" autocomplete="off" />
         </FormField>
-        <FormField v-else-if="r.valueType === 'integer'" v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueInteger`)" class="sm:col-span-2" required>
+        <FormField v-else-if="r.valueType === 'integer'" v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueInteger`)" :field="`component[${i}].valueInteger`" class="sm:col-span-2" required>
           <input v-bind="attrs" v-model="r.valueInteger" class="input tabular-nums" inputmode="numeric" autocomplete="off" />
         </FormField>
         <FormField v-else-if="r.valueType === 'boolean'" v-slot="{ attrs }" label="Value" class="sm:col-span-2">
