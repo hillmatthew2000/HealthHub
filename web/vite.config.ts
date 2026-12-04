@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.spec.ts'],
       restoreMocks: true,
+      css: { include: [/src[\\/]style\.css/] },
     },
   }
 })
