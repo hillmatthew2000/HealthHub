@@ -244,7 +244,8 @@ onMounted(() => void loadUsers())
       <template v-else>
         <!-- Client and Request show from xl. With Client from lg, Records
              had 168 pixels at 1024, so a list event's three ID chips stacked
-             and the row grew to 105 pixels. -->
+             and the row grew to 105 pixels. From md to xl the client address
+             is a muted line under the actor instead. -->
         <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
@@ -273,6 +274,19 @@ onMounted(() => void loadUsers())
                     <span class="sr-only">Show only events by </span>{{ users.get(e.actorId) ? userName(users.get(e.actorId)) : shortId(e.actorId) }}
                   </button>
                   <span v-else class="text-muted">Anonymous</span>
+                  <!-- Below xl the Client column is hidden, so the address
+                       sits under the actor, as Category sits under the
+                       observation name. w-0 min-w-full keeps it out of the
+                       column's sizing: it fills the width the names give the
+                       column, and an IPv6 address breaks anywhere rather than
+                       widening it, which would push Records' ID chips onto a
+                       second line. -->
+                  <span
+                    v-if="e.clientIp"
+                    class="text-muted hidden w-0 min-w-full font-mono text-xs break-all md:block xl:hidden"
+                    data-client-line
+                    ><span class="sr-only">Client </span>{{ e.clientIp }}</span
+                  >
                 </td>
                 <td role="cell" class="whitespace-nowrap" data-label="Action">
                   <span>
