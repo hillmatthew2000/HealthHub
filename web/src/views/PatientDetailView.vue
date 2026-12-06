@@ -10,7 +10,6 @@ import { usePrint } from '@/lib/print'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
@@ -19,6 +18,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
@@ -321,10 +321,7 @@ function onTabKey(e: KeyboardEvent): void {
           <dl class="card-body space-y-4 text-sm">
             <div>
               <dt class="term">Patient ID</dt>
-              <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-words select-all">{{ patient.id }}</span>
-                <CopyButton :value="patient.id" label="Copy patient ID" />
-              </dd>
+              <dd class="mt-1"><RecordId :value="patient.id" label="Copy patient ID" /></dd>
             </div>
             <div>
               <dt class="term">Created</dt>

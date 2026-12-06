@@ -281,4 +281,17 @@ describe('patient record card', () => {
       expect(time.lastElementChild!.className, term).toContain('text-muted block text-xs')
     }
   })
+
+  it('keeps the patient ID on one line in a chip that cuts it short only on screen', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(0))
+    const el = await open()
+    const card = el.querySelector('#record-title')!.closest('section')!
+    const id = card.querySelector('[data-record-id]')!
+    const chip = id.querySelector('span')!
+    expect(chip.textContent).toBe(jane.id)
+    expect(chip.title).toBe(jane.id)
+    expect(chip.className.split(/\s+/)).toContain('truncate')
+    expect(id.querySelector('button')!.getAttribute('aria-label')).toBe('Copy patient ID')
+  })
 })

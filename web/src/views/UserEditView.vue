@@ -10,11 +10,11 @@ import { useFieldValidation } from '@/lib/fieldValidation'
 import { useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, EMAIL_MAX, emailProblem, fieldError, hasErrors, sameEmail } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import RolePicker from '@/components/RolePicker.vue'
 import Spinner from '@/components/Spinner.vue'
@@ -196,10 +196,7 @@ async function save(): Promise<void> {
             </div>
             <div class="sm:col-span-2">
               <dt class="term">User ID</dt>
-              <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-words select-all">{{ user.id }}</span>
-                <CopyButton :value="user.id" label="Copy user ID" />
-              </dd>
+              <dd class="mt-1"><RecordId :value="user.id" label="Copy user ID" /></dd>
             </div>
           </dl>
         </div>

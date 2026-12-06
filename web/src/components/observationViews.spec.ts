@@ -8,6 +8,7 @@ import ObservationSummary from './ObservationSummary.vue'
 import DateTimeStack from './DateTimeStack.vue'
 import ObservationTable from './ObservationTable.vue'
 import PatientPicker from './PatientPicker.vue'
+import RecordId from './RecordId.vue'
 import RelativeTime from './RelativeTime.vue'
 
 let mounted: Mounted | undefined
@@ -333,6 +334,13 @@ describe('ObservationSummary', () => {
     expect(byText(mounted.el, 'a', 'Jane Doe')?.getAttribute('href')).toBe(`/patients/${ID1}`)
   })
 
+  it('gives the patient and observation IDs as chips that stay on one line', async () => {
+    mounted = await mount(ObservationSummary, { observation, patientName: 'Jane Doe', canOpenPatient: true })
+    const ids = [...mounted.el.querySelectorAll('[data-record-id]')]
+    expect(ids.map((i) => i.querySelector('span')!.textContent)).toEqual([ID1, observation.id])
+    expect(ids.map((i) => i.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Copy patient ID', 'Copy observation ID'])
+  })
+
   it('does not link to the patient for viewers who cannot open it', async () => {
     mounted = await mount(ObservationSummary, { observation, canOpenPatient: false })
     expect(mounted.el.querySelector(`a[href="/patients/${ID1}"]`)).toBeNull()
@@ -436,6 +444,23 @@ describe('DateTimeStack', () => {
     mounted.unmount()
     mounted = await mount(DateTimeStack, { value: undefined })
     expect(mounted.el.textContent).toBe('')
+  })
+})
+
+describe('RecordId', () => {
+  it('keeps a long ID on one line, cutting only the display, with the whole ID to hover, read and copy', async () => {
+    mounted = await mount(RecordId, { value: observation.id, label: 'Copy observation ID' })
+    const chip = mounted.el.querySelector('[data-record-id] > span')!
+    const cls = chip.className.split(/\s+/)
+    expect(cls).toEqual(expect.arrayContaining(['truncate', 'min-w-0', 'font-mono', 'select-all']))
+    expect(cls).not.toContain('break-words')
+    // The whole ID is in the text, so screen readers read all of it.
+    expect(chip.textContent).toBe(observation.id)
+    expect(chip.getAttribute('aria-hidden')).toBeNull()
+    expect(chip.getAttribute('title')).toBe(observation.id)
+    // Paper shows all of it, wrapped.
+    expect(cls).toEqual(expect.arrayContaining(['print:whitespace-normal', 'print:overflow-visible', 'print:break-all']))
+    expect(mounted.el.querySelector('button')!.getAttribute('aria-label')).toBe('Copy observation ID')
   })
 })
 
