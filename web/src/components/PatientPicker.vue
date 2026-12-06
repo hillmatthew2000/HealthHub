@@ -215,7 +215,7 @@ const items = computed<Item[]>(() => [
 
 const status = computed(() => {
   if (searching.value && searched.value) return `Searching all patients with ${describe(searched.value)}.`
-  if (searchError.value) return 'The search failed. Try again.'
+  if (searchError.value) return 'The search failed. Check your connection and try again.'
   if (!open.value) return ''
   const n = matches.value.length
   return n === 0 ? 'No matching patients.' : `${n} ${n === 1 ? 'patient' : 'patients'} found.`
@@ -438,9 +438,11 @@ watch(active, async (i) => {
         @click="choose(item)"
       >
         <template v-if="item.patient">
+          <!-- Long names and details wrap rather than being cut off, so every
+               patient can be told apart on a phone, as on the dashboard. -->
           <span class="min-w-0 flex-1">
-            <span class="block truncate font-medium text-slate-900 dark:text-white">{{ label(item.patient) }}</span>
-            <span class="text-muted block truncate text-xs">{{ detail(item.patient) }}</span>
+            <span class="block font-medium break-words text-slate-900 dark:text-white">{{ label(item.patient) }}</span>
+            <span class="text-muted block text-xs break-words">{{ detail(item.patient) }}</span>
           </span>
           <AppIcon v-if="item.patient.id === modelValue" name="check" class="size-4 shrink-0 text-brand-700 dark:text-brand-300" />
         </template>

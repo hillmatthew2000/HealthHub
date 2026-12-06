@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
-import { isPastEnd, shortId, titleCase, userName } from '@/lib/format'
+import { isPastEnd, shortId, sentenceCase, userName } from '@/lib/format'
 import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
+import ClientAddress from '@/components/ClientAddress.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
@@ -192,7 +193,7 @@ onMounted(() => void loadUsers())
           <label for="a-type" class="label">Resource type</label>
           <select id="a-type" v-model="filters.resourceType" class="input">
             <option value="">Any</option>
-            <option v-for="t in AUDIT_RESOURCE_TYPES" :key="t" :value="t">{{ titleCase(t) }}</option>
+            <option v-for="t in AUDIT_RESOURCE_TYPES" :key="t" :value="t">{{ sentenceCase(t) }}</option>
           </select>
         </div>
         <div>
@@ -242,6 +243,10 @@ onMounted(() => void loadUsers())
     <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
+        <!-- Client and Request show from xl. With Client from lg, Records
+             had 168 pixels at 1024, so a list event's three ID chips stacked
+             and the row grew to 105 pixels. From md to xl the client address
+             is a muted line under the actor instead. -->
         <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
@@ -251,12 +256,12 @@ onMounted(() => void loadUsers())
                 <th role="columnheader" scope="col">Actor</th>
                 <th role="columnheader" scope="col">Action</th>
                 <th role="columnheader" scope="col">Records</th>
-                <th role="columnheader" scope="col" class="hidden lg:table-cell">Client</th>
+                <th role="columnheader" scope="col" class="hidden xl:table-cell">Client</th>
                 <th role="columnheader" scope="col" class="hidden xl:table-cell">Request</th>
               </tr>
             </thead>
             <tbody role="rowgroup">
-              <TableSkeleton v-if="loading && !page" :rows="8" :cols="['', '', '', '', 'hidden lg:table-cell', 'hidden xl:table-cell']" />
+              <TableSkeleton v-if="loading && !page" :rows="8" :cols="['', '', '', '', 'hidden xl:table-cell', 'hidden xl:table-cell']" />
               <tr v-for="e in page?.data ?? []" :key="e.id" role="row" class="row-hover">
                 <td role="cell" class="cell-primary whitespace-nowrap tabular-nums"><RelativeTime :value="e.occurredAt" show-absolute /></td>
                 <td role="cell" data-label="Actor">
@@ -270,10 +275,24 @@ onMounted(() => void loadUsers())
                     <span class="sr-only">Show only events by </span>{{ users.get(e.actorId) ? userName(users.get(e.actorId)) : shortId(e.actorId) }}
                   </button>
                   <span v-else class="text-muted">Anonymous</span>
+                  <!-- Below xl the Client column is hidden, so the address
+                       sits under the actor, as Category sits under the
+                       observation name. w-0 min-w-full keeps it out of the
+                       column's sizing: it fills the width the names give the
+                       column, and an IPv6 address wraps rather than widening
+                       it, which would push Records' ID chips onto a second
+                       line. It wraps after a colon, between groups, and
+                       inside a group only if one group cannot fit. -->
+                  <span
+                    v-if="e.clientIp"
+                    class="text-muted hidden w-0 min-w-full font-mono text-xs wrap-anywhere md:block xl:hidden"
+                    data-client-line
+                    ><span class="sr-only">Client </span><ClientAddress :value="e.clientIp" /></span
+                  >
                 </td>
                 <td role="cell" class="whitespace-nowrap" data-label="Action">
                   <span>
-                    <StatusBadge :tone="actionTones[e.action] ?? 'neutral'">{{ titleCase(e.action) }}</StatusBadge>
+                    <StatusBadge :tone="actionTones[e.action] ?? 'neutral'">{{ sentenceCase(e.action) }}</StatusBadge>
                     <span class="text-muted ml-2">{{ e.resourceType }}</span>
                   </span>
                 </td>
@@ -294,15 +313,17 @@ onMounted(() => void loadUsers())
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
                 </td>
-                <td role="cell" class="hidden font-mono text-xs lg:table-cell">{{ e.clientIp }}</td>
-                <td role="cell" class="hidden font-mono text-xs xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
+                <!-- An IPv6 address may wrap after a colon here too, so it
+                     does not widen Client and squeeze Records and Request. -->
+                <td role="cell" class="hidden font-mono text-xs xl:table-cell" data-client><ClientAddress v-if="e.clientIp" :value="e.clientIp" /></td>
+                <td role="cell" class="hidden font-mono text-xs whitespace-nowrap xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['audit event', 'audit events']" :filtered="hasFilters" @go="goToPage" />
         <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
-          <template v-if="hasFilters">No events match these filters. Try a wider date range.</template>
+          <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
           <template v-else>Events appear here as staff use HealthHub.</template>
           <template v-if="hasFilters" #actions>
             <button type="button" class="btn btn-secondary" @click="clear">Clear filters</button>

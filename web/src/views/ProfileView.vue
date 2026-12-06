@@ -7,9 +7,9 @@ import { takeAccountChange } from '@/lib/accountChange'
 import { initials, userName } from '@/lib/format'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_TONES } from '@/lib/permissions'
 import AppIcon from '@/components/AppIcon.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
@@ -79,10 +79,7 @@ onMounted(load)
           </div>
           <div class="sm:col-span-2">
             <dt class="term">User ID</dt>
-            <dd class="mt-1 flex items-center gap-1">
-              <span class="min-w-0 font-mono text-xs break-words select-all">{{ profile.id }}</span>
-              <CopyButton :value="profile.id" label="Copy user ID" />
-            </dd>
+            <dd class="mt-1"><RecordId :value="profile.id" label="Copy user ID" /></dd>
           </div>
         </dl>
       </section>

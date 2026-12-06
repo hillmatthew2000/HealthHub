@@ -3,6 +3,7 @@ import { h } from 'vue'
 import { RouterView } from 'vue-router'
 import { api, ApiError } from '@/api'
 import type { UserInfo } from '@/api/types'
+import { formatDateTime } from '@/lib/format'
 import { resetUnsavedChanges } from '@/lib/unsavedChanges'
 import { useAuthStore } from '@/stores/auth'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
@@ -65,6 +66,26 @@ describe('users list', () => {
     expect(lastSignIn[1]!.className).not.toContain('hidden')
     expect(lastSignIn[1]!.textContent).toContain('3 hours ago')
     expect(lastSignIn[0]!.textContent).toContain('Never')
+  })
+
+  it('shows the exact last sign in time as a muted line from xl, where the table has room, and reads it once', async () => {
+    vi.spyOn(api.users, 'list').mockResolvedValue({ data: [admin, parker], page: 1, limit: 20, total: 2, totalPages: 1 })
+    const el = await open('/users')
+    const cell = el.querySelectorAll('td[data-label="Last sign in"]')[1]!
+    const exact = formatDateTime(parker.lastLoginAt)
+    const line = cell.querySelector('[data-absolute]')!
+    expect(line.textContent).toBe(exact)
+    // Hidden below xl: at 1024 pixels it made the table wider than its card.
+    const cls = line.className.split(/\s+/)
+    expect(cls).toEqual(expect.arrayContaining(['hidden', 'xl:block', 'text-muted', 'text-xs', 'print:hidden']))
+    expect(cls).not.toContain('lg:block')
+    // Screen readers hear the exact time once at every width, from the
+    // sr-only text; the visible line is hidden from them.
+    expect(line.getAttribute('aria-hidden')).toBe('true')
+    expect(cell.querySelector('.sr-only')!.textContent).toBe(`, ${exact}`)
+    expect(cell.querySelector('time')!.getAttribute('title')).toBe(exact)
+    // Never signed in has no time to show.
+    expect(el.querySelectorAll('td[data-label="Last sign in"]')[0]!.querySelector('[data-absolute]')).toBeNull()
   })
 })
 

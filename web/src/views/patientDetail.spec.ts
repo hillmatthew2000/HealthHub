@@ -32,7 +32,7 @@ const settle = async () => {
   await flush()
 }
 
-async function open(roles: UserInfo['roles'] = ['admin']) {
+async function open(roles: UserInfo['roles'] = ['admin'], path = `/patients/${ID}`) {
   const Shell = { render: () => h(RouterView) }
   mounted = await mount(Shell, {}, {}, [
     { path: '/', component: { render: () => null } },
@@ -40,7 +40,7 @@ async function open(roles: UserInfo['roles'] = ['admin']) {
     { path: '/:rest(.*)*', component: { render: () => null } },
   ])
   useAuthStore().applySession({ token: 't', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: user(roles) })
-  await mounted.router.push(`/patients/${ID}`)
+  await mounted.router.push(path)
   await settle()
   return mounted.el
 }
@@ -227,6 +227,25 @@ describe('patient record while it loads', () => {
     expect([...tabs.children].every((t) => t.className.includes('min-h-11'))).toBe(true)
   })
 
+  it('holds the overview cards on the overview, and the observations table on that tab', async () => {
+    vi.spyOn(api.patients, 'get').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(api.patients, 'observations').mockReturnValue(new Promise(() => {}))
+    let el = await open()
+    expect(el.querySelector('[data-panel-skeleton="overview"]')).not.toBeNull()
+    expect(el.querySelector('[data-panel-skeleton="observations"]')).toBeNull()
+    mounted!.unmount()
+
+    el = await open(['admin'], `/patients/${ID}?tab=observations`)
+    expect(el.querySelector('[data-panel-skeleton="overview"]')).toBeNull()
+    const table = el.querySelector<HTMLElement>('[data-panel-skeleton="observations"]')!
+    // The same columns as the loaded tab, with placeholder rows, hidden
+    // from screen readers, which hear "Loading patient" instead.
+    expect([...table.querySelectorAll('th')].map((t) => t.textContent!.trim())).toEqual(['Observation', 'Value', 'Category', 'Effective', 'Status'])
+    expect(table.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0)
+    expect(table.getAttribute('aria-hidden')).toBe('true')
+    expect(table.closest('[aria-busy="true"]')!.getAttribute('aria-label')).toBe('Loading patient')
+  })
+
   it('holds only the Print button for a role that cannot change patients', async () => {
     vi.spyOn(api.patients, 'get').mockReturnValue(new Promise(() => {}))
     vi.spyOn(api.patients, 'observations').mockReturnValue(new Promise(() => {}))
@@ -245,5 +264,34 @@ describe('patient record header', () => {
     expect(link.textContent!.replace(/\s+/g, ' ').trim()).toBe('New observation')
     // One span for the label, so the button's gap does not open up between the words.
     expect(link.querySelector('span > span')!.className).toBe('max-sm:sr-only')
+  })
+})
+
+describe('patient record card', () => {
+  it('shows when the record was created as it shows the last update: how long ago, then the date and time', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue({ ...jane, createdAt: '2026-10-27T22:59:00Z', updatedAt: '2026-12-01T18:59:00Z' })
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(0))
+    const el = await open()
+    const card = el.querySelector('#record-title')!.closest('section')!
+    const value = (term: string) => [...card.querySelectorAll('dt')].find((d) => d.textContent!.trim() === term)!.nextElementSibling!
+    for (const [term, iso] of [['Created', '2026-10-27T22:59:00Z'], ['Last updated', '2026-12-01T18:59:00Z']] as const) {
+      const time = value(term).querySelector('time')!
+      expect(time.getAttribute('datetime'), term).toBe(iso)
+      expect(time.children, term).toHaveLength(2)
+      expect(time.lastElementChild!.className, term).toContain('text-muted block text-xs')
+    }
+  })
+
+  it('keeps the patient ID on one line in a chip that cuts it short only on screen', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(0))
+    const el = await open()
+    const card = el.querySelector('#record-title')!.closest('section')!
+    const id = card.querySelector('[data-record-id]')!
+    const chip = id.querySelector('span')!
+    expect(chip.textContent).toBe(jane.id)
+    expect(chip.title).toBe(jane.id)
+    expect(chip.className.split(/\s+/)).toContain('truncate')
+    expect(id.querySelector('button')!.getAttribute('aria-label')).toBe('Copy patient ID')
   })
 })

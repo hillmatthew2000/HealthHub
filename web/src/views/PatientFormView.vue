@@ -6,7 +6,7 @@ import type { Patient } from '@/api/types'
 import { ADDRESS_TYPES, ADDRESS_USES, GENDERS, NAME_USES, TELECOM_SYSTEMS, TELECOM_USES } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { rowKey, useEditableRows } from '@/lib/editableRows'
-import { formatName, patientName, titleCase } from '@/lib/format'
+import { formatName, patientName, sentenceCase } from '@/lib/format'
 import {
   emptyAddress,
   emptyPatientForm,
@@ -148,7 +148,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <FormField v-slot="{ attrs }" label="Name use" :error="err('name[0].use')" field="name[0].use">
             <select v-bind="attrs" v-model="form.nameUse" class="input">
               <option value="">Not specified</option>
-              <option v-for="u in NAME_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
+              <option v-for="u in NAME_USES" :key="u" :value="u">{{ sentenceCase(u) }}</option>
             </select>
           </FormField>
         </div>
@@ -162,7 +162,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <FormField v-slot="{ attrs }" label="Gender" :error="err('gender')" field="gender" required>
             <select v-bind="attrs" v-model="form.gender" class="input">
               <option value="" disabled>Select</option>
-              <option v-for="g in GENDERS" :key="g" :value="g">{{ titleCase(g) }}</option>
+              <option v-for="g in GENDERS" :key="g" :value="g">{{ sentenceCase(g) }}</option>
             </select>
           </FormField>
           <FormField v-slot="{ attrs }" label="Birth date" :error="err('birthDate')" field="birthDate">
@@ -196,7 +196,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <legend class="sr-only">Contact {{ i + 1 }}</legend>
           <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" :field="`telecom[${i}].system`" required>
             <select v-bind="attrs" v-model="t.system" class="input">
-              <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ titleCase(s) }}</option>
+              <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ sentenceCase(s) }}</option>
             </select>
           </FormField>
           <!-- From 640 to 767 pixels, Value takes the rest of the first line and Use, Rank and Remove move to a second, so an email address fits. -->
@@ -213,7 +213,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <FormField v-slot="{ attrs }" label="Use" :error="err(`telecom[${i}].use`)" :field="`telecom[${i}].use`">
             <select v-bind="attrs" v-model="t.use" class="input">
               <option value="">Any</option>
-              <option v-for="u in TELECOM_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
+              <option v-for="u in TELECOM_USES" :key="u" :value="u">{{ sentenceCase(u) }}</option>
             </select>
           </FormField>
           <FormField v-slot="{ attrs }" label="Rank" :error="err(`telecom[${i}].rank`)" :field="`telecom[${i}].rank`">
@@ -250,13 +250,13 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
             <FormField :id="addresses.firstId(a)" v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" :field="`address[${i}].use`" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.use" class="input">
                 <option value="">Any</option>
-                <option v-for="u in ADDRESS_USES" :key="u" :value="u">{{ titleCase(u) }}</option>
+                <option v-for="u in ADDRESS_USES" :key="u" :value="u">{{ sentenceCase(u) }}</option>
               </select>
             </FormField>
             <FormField v-slot="{ attrs }" label="Type" :error="err(`address[${i}].type`)" :field="`address[${i}].type`" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.type" class="input">
                 <option value="">Any</option>
-                <option v-for="t in ADDRESS_TYPES" :key="t" :value="t">{{ titleCase(t) }}</option>
+                <option v-for="t in ADDRESS_TYPES" :key="t" :value="t">{{ sentenceCase(t) }}</option>
               </select>
             </FormField>
             <div class="flex items-end justify-end sm:col-span-2">
@@ -299,7 +299,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           <RouterLink :to="cancelTo" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
           <button type="submit" class="btn btn-primary" :disabled="saving">
             <Spinner v-if="saving" />
-            {{ saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create patient' }}
+            {{ saving ? (isEdit ? 'Saving...' : 'Creating...') : isEdit ? 'Save changes' : 'Create patient' }}
           </button>
         </div>
       </div>

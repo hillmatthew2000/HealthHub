@@ -6,7 +6,7 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { conceptText, formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
+import { conceptText, formatDateTime, observationPatientId, observationTitle, observationStatusLabel, observationValue, patientName } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
@@ -26,7 +26,6 @@ import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import FormSection from '@/components/FormSection.vue'
 import ObservationComponentsEditor from '@/components/ObservationComponentsEditor.vue'
@@ -35,6 +34,7 @@ import ObservationSummary from '@/components/ObservationSummary.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import ReferenceRangesEditor from '@/components/ReferenceRangesEditor.vue'
 import Spinner from '@/components/Spinner.vue'
 
@@ -292,7 +292,7 @@ const backLabel = computed(() => {
             </FormField>
             <FormField v-slot="{ attrs }" label="Status" :error="err('status')" field="status" class="sm:col-span-2" required>
               <select v-bind="attrs" v-model="form.status" class="input">
-                <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ titleCase(s) }}</option>
+                <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ observationStatusLabel(s) }}</option>
               </select>
             </FormField>
             <FormField v-slot="{ attrs }" label="Effective" :error="err('effectiveDateTime')" field="effectiveDateTime" class="sm:col-span-2" required>
@@ -344,12 +344,14 @@ const backLabel = computed(() => {
                  they share a row where the card has room (a container query
                  at 16rem, which a 360 pixel screen gives) and stack below
                  that, as component rows do. The unit hint runs under the row
-                 rather than wrapping in the narrow Unit column. From sm up a
-                 subgrid keeps their places in the six columns, with the hint
-                 under Unit, as before. -->
+                 rather than wrapping in the narrow Unit column. From 640 to
+                 767 pixels a sixth of the card left Comparator and Value
+                 narrower than on a phone, so the row keeps those phone
+                 columns in its four sixths. From md up a subgrid keeps their
+                 places in the six columns, with the hint under Unit. -->
             <div
               v-if="form.valueType === 'quantity'"
-              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:max-md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] md:grid-cols-subgrid"
               data-quantity-row
             >
               <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
@@ -361,10 +363,10 @@ const backLabel = computed(() => {
               <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
                 <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
               </FormField>
-              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="md:col-span-2">
                 <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
               </FormField>
-              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:col-span-2 sm:col-start-3">A UCUM unit, such as mmol/L.</p>
+              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:max-md:col-span-3 md:col-span-2 md:col-start-3">A UCUM unit, such as mmol/L.</p>
             </div>
             <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />
@@ -408,11 +410,13 @@ const backLabel = computed(() => {
         <ObservationComponentsEditor v-model="form.component" :errors="errors" @removed="(i) => checks.rowRemoved('component', i)" />
       </fieldset>
 
-      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <!-- The observation ID as the same chip as on the record pages: on
+           one line, ending in an ellipsis where there is no room for it. -->
+      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-observation-footer>
         <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>
-        <span class="inline-flex items-center gap-1">
-          <span class="font-mono select-all">{{ original.id }}</span>
-          <CopyButton :value="original.id" label="Copy observation ID" />
+        <span class="flex max-w-full min-w-0 items-center gap-1.5">
+          <span class="shrink-0">Observation ID</span>
+          <RecordId :value="original.id" label="Copy observation ID" />
         </span>
       </div>
 

@@ -96,6 +96,14 @@ describe('session expiry warning', () => {
     expect(dialog().textContent).toContain('1:54')
   })
 
+  it('puts the icon above the title on phones, so the title keeps the full width, and beside it from sm', async () => {
+    await advance(61_000)
+    const body = dialog().querySelector('[data-dialog-body]')!
+    expect(body.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
+    expect(body.firstElementChild!.getAttribute('aria-hidden')).toBe('true')
+    expect(body.querySelector('h2')!.textContent).toBe('Your session is about to end')
+  })
+
   it('stays signed in with a refresh, then closes', async () => {
     const refresh = vi.spyOn(api.auth, 'refresh').mockResolvedValue(session('t2', 60 * 60_000))
     await advance(61_000)
@@ -110,6 +118,17 @@ describe('session expiry warning', () => {
     const notice = toasts[toasts.length - 1]!
     expect(notice.kind).toBe('success')
     expect(notice.message).toBe(`You are still signed in. Your session now runs until ${formatTime(useAuthStore().expiresAt!)} and renews while you are active.`)
+  })
+
+  it('says what it is doing while it renews the session', async () => {
+    vi.spyOn(api.auth, 'refresh').mockReturnValue(new Promise<AuthResponse>(() => {}))
+    await advance(61_000)
+    byText<HTMLButtonElement>(dialog(), 'button', 'Stay signed in')!.click()
+    await advance(0)
+    const stay = byText<HTMLButtonElement>(dialog(), 'button', 'Renewing session...')!
+    expect(stay.disabled).toBe(true)
+    expect(stay.textContent!.trim()).toBe('Renewing session...')
+    expect(dialog().textContent).not.toContain('Working...')
   })
 
   it('treats Escape as staying signed in', async () => {

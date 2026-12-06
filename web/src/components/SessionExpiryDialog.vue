@@ -107,7 +107,9 @@ function onCancel(e: Event): void {
     class="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
     @cancel="onCancel"
   >
-    <div class="flex gap-4 p-6">
+    <!-- On phones the icon sits above the title, so the title and message
+         use the dialog's full width rather than wrapping beside it. -->
+    <div class="flex flex-col gap-3 p-6 sm:flex-row sm:gap-4" data-dialog-body>
       <span
         class="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
         aria-hidden="true"
@@ -134,7 +136,7 @@ function onCancel(e: Event): void {
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="signOut">Sign out</button>
       <button type="button" class="btn btn-primary" :disabled="busy" autofocus @click="stay">
         <Spinner v-if="busy" />
-        {{ busy ? 'Working...' : 'Stay signed in' }}
+        {{ busy ? 'Renewing session...' : 'Stay signed in' }}
       </button>
     </div>
   </dialog>

@@ -150,7 +150,7 @@ async function submit(): Promise<void> {
           </p>
 
           <form class="mt-6 space-y-4" novalidate :aria-busy="busy" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
-            <ProblemAlert :error="error" :title="error ? 'Sign in failed' : undefined" />
+            <ProblemAlert :error="error" :title="error ? 'Could not sign in' : undefined" />
             <FormField v-slot="{ attrs }" label="Email" :error="errors.email" field="email" required>
               <input v-bind="attrs" v-model="form.email" type="email" autocomplete="username" class="input" maxlength="254" inputmode="email" />
             </FormField>
@@ -166,7 +166,7 @@ async function submit(): Promise<void> {
 
         <div class="text-muted mt-6 flex flex-col items-center gap-3 text-center text-xs">
           <HealthBadge detailed />
-          <p>Authorised staff only. Access is logged.</p>
+          <p>Authorized staff only. Access is logged.</p>
         </div>
       </div>
     </main>

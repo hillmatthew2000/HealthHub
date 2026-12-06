@@ -3,14 +3,13 @@ import { computed } from 'vue'
 import type { Observation } from '@/api/types'
 import {
   categoryCodes,
-  dateTimeParts,
-  formatDateTime,
   isAbnormal,
   observationPatientId,
   observationListValue,
   observationTitle,
   shortId,
 } from '@/lib/format'
+import DateTimeStack from './DateTimeStack.vue'
 import ObservationStatus from './ObservationStatus.vue'
 import StatusBadge from './StatusBadge.vue'
 import TableSkeleton from './TableSkeleton.vue'
@@ -27,9 +26,10 @@ const skeletonCols = computed(() => ['', ...(props.showPatient ? [''] : []), '',
 
 <template>
   <!-- Fits laptop widths without scrolling sideways: below xl the Category
-       column folds under the observation name, and the Abnormal badge and
-       the time may wrap onto a second line. Six full columns pushed Status
-       past the right edge at 1024 pixels. -->
+       column folds under the observation name, the Abnormal badge may wrap
+       onto a second line, and the time sits under the date, as on the audit
+       log. Six full columns pushed Status past the right edge at 1024
+       pixels. -->
   <div class="table-scroll">
     <table role="table" :class="['table-base table-stack', { 'table-loading': loading && observations.length > 0 }]" :aria-busy="loading">
       <caption class="sr-only">Observations</caption>
@@ -69,14 +69,7 @@ const skeletonCols = computed(() => ['', ...(props.showPatient ? [''] : []), '',
             </span>
           </td>
           <td role="cell" class="hidden xl:table-cell" data-label="Category">{{ categoryCodes(o).join(', ') }}</td>
-          <td role="cell" class="tabular-nums" data-label="Effective">
-            <time v-if="dateTimeParts(o.effectiveDateTime)" :datetime="o.effectiveDateTime">
-              <span class="whitespace-nowrap">{{ dateTimeParts(o.effectiveDateTime)!.date }}</span>
-              {{ ' ' }}
-              <span class="whitespace-nowrap">{{ dateTimeParts(o.effectiveDateTime)!.time }}</span>
-            </time>
-            <template v-else>{{ formatDateTime(o.effectiveDateTime) }}</template>
-          </td>
+          <td role="cell" data-label="Effective"><DateTimeStack :value="o.effectiveDateTime" /></td>
           <td role="cell" data-label="Status"><ObservationStatus :status="o.status" /></td>
         </tr>
       </tbody>

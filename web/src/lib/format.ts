@@ -51,15 +51,16 @@ export function formatDateTime(value: string | undefined): string {
 }
 
 /**
- * A date and time as two pieces, such as "Dec 2, 2026," and "3:21 PM", so a
- * narrow table cell can wrap between them rather than mid-date. Returns
- * undefined for a missing or unreadable value.
+ * A date and time as two pieces, such as "Dec 2, 2026" and "3:21 PM", so a
+ * table cell can show the time on a line of its own under the date. Joined
+ * with ", " they read as formatDateTime does. Returns undefined for a
+ * missing or unreadable value.
  */
 export function dateTimeParts(value: string | undefined): { date: string; time: string } | undefined {
   if (!value) return undefined
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return undefined
-  return { date: `${dateFmt.format(d)},`, time: timeFmt.format(d) }
+  return { date: dateFmt.format(d), time: timeFmt.format(d) }
 }
 
 /** The time of day alone, such as "3:21 PM". */
@@ -228,8 +229,39 @@ export function shortId(id: string | undefined): string {
   return id ? id.slice(0, 8) : ''
 }
 
-export function titleCase(s: string): string {
-  return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
+/**
+ * An IP address split after each run of colons, such as "2001:", "db8:",
+ * "85a3::" and "1", for a line that may only wrap between groups. An IPv4
+ * address has no colons and stays whole.
+ */
+export function addressParts(ip: string): string[] {
+  return ip.split(/(?<=:)(?!:)/)
+}
+
+// Codes that read as acronyms, kept upper case in labels.
+const ACRONYMS: Record<string, string> = { sms: 'SMS', url: 'URL' }
+
+/**
+ * A code such as "entered-in-error" as a sentence case label, "Entered in
+ * error", the way the app writes every other label. Known acronyms such as
+ * "sms" stay upper case.
+ */
+export function sentenceCase(s: string): string {
+  const text = s
+    .split(/[-\s]+/)
+    .filter(Boolean)
+    .map((w) => ACRONYMS[w.toLowerCase()] ?? w)
+    .join(' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/**
+ * An observation status as the app shows it. The value stays the FHIR code
+ * the API sends and reads, such as "cancelled"; only the label uses
+ * American spelling.
+ */
+export function observationStatusLabel(status: string): string {
+  return status === 'cancelled' ? 'Canceled' : sentenceCase(status)
 }
 
 const relativeFmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })

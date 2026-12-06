@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { api } from '@/api'
 import type { Observation, Patient } from '@/api/types'
+import { formatDateTime } from '@/lib/format'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import ObservationSummary from './ObservationSummary.vue'
+import DateTimeStack from './DateTimeStack.vue'
 import ObservationTable from './ObservationTable.vue'
 import PatientPicker from './PatientPicker.vue'
+import RecordId from './RecordId.vue'
 import RelativeTime from './RelativeTime.vue'
 
 let mounted: Mounted | undefined
@@ -83,6 +86,32 @@ describe('PatientPicker', () => {
     await flush()
     const selected = options().filter((o) => o.getAttribute('aria-selected') === 'true')
     expect(selected.map((o) => o.textContent)).toEqual([expect.stringContaining('John Smith')])
+  })
+
+  it('wraps a long name in its option rather than cutting it off, and keeps keyboard picking', async () => {
+    const LONG = '44444444-4444-4444-8444-444444444444'
+    const props = reactive({
+      modelValue: '',
+      patients: [...patients, patient(LONG, 'Maximiliana Alexandra', 'Featherstonehaugh-Placeholder', '1987-04-19')],
+      'onUpdate:modelValue': vi.fn((id: string) => (props.modelValue = id)),
+    })
+    mounted = await mount(PatientPicker, props)
+    const input = mounted.el.querySelector<HTMLInputElement>('input[role="combobox"]')!
+    await type(input, 'maxi')
+    const option = mounted.el.querySelector<HTMLElement>('[role="option"]')!
+    const [name, detail] = [...option.querySelectorAll<HTMLElement>('span.block')]
+    expect(name!.textContent).toBe('Maximiliana Alexandra Featherstonehaugh-Placeholder')
+    for (const line of [name!, detail!]) {
+      expect(line.className).toContain('break-words')
+      expect(line.className).not.toContain('truncate')
+    }
+    // The highlighted option keeps its fill, and its outline in forced colors.
+    expect(input.getAttribute('aria-activedescendant')).toBe(option.id)
+    expect(option.className).toContain('bg-brand-50')
+    expect(option.className).toContain('forced-colors:outline-2')
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(LONG)
   })
 
   it('puts the choice back on Escape after an abandoned edit', async () => {
@@ -305,6 +334,24 @@ describe('ObservationSummary', () => {
     expect(byText(mounted.el, 'a', 'Jane Doe')?.getAttribute('href')).toBe(`/patients/${ID1}`)
   })
 
+  it('gives the patient and observation IDs as chips that stay on one line', async () => {
+    mounted = await mount(ObservationSummary, { observation, patientName: 'Jane Doe', canOpenPatient: true })
+    const ids = [...mounted.el.querySelectorAll('[data-record-id]')]
+    expect(ids.map((i) => i.querySelector('span')!.textContent)).toEqual([ID1, observation.id])
+    expect(ids.map((i) => i.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Copy patient ID', 'Copy observation ID'])
+  })
+
+  it('shows when the record was made as it shows the last update: how long ago, then the date and time', async () => {
+    mounted = await mount(ObservationSummary, { observation, patientName: 'Jane Doe', canOpenPatient: true })
+    const card = mounted.el.querySelector('#obs-record-title')!.closest('section')!
+    const value = (term: string) => [...card.querySelectorAll('dt')].find((d) => d.textContent!.trim() === term)!.nextElementSibling!
+    for (const term of ['Recorded', 'Last updated']) {
+      const time = value(term).querySelector('time')!
+      expect(time.getAttribute('datetime'), term).toBe(observation.createdAt)
+      expect(time.lastElementChild!.className, term).toContain('text-muted block text-xs')
+    }
+  })
+
   it('does not link to the patient for viewers who cannot open it', async () => {
     mounted = await mount(ObservationSummary, { observation, canOpenPatient: false })
     expect(mounted.el.querySelector(`a[href="/patients/${ID1}"]`)).toBeNull()
@@ -373,15 +420,21 @@ describe('ObservationTable', () => {
     expect(subline.querySelector('[data-category]')!.className).toContain('xl:hidden')
   })
 
-  it('lets the time and the Abnormal badge wrap rather than widen the table', async () => {
+  it('shows the time as a muted line under the date, and lets the Abnormal badge wrap rather than widen the table', async () => {
     mounted = await mount(ObservationTable, { observations: [observation] })
     const effective = mounted.el.querySelector('td[data-label="Effective"]')!
     expect(effective.className).not.toContain('whitespace-nowrap')
     const time = effective.querySelector('time')!
     expect(time.getAttribute('datetime')).toBe(observation.effectiveDateTime)
-    const parts = [...time.querySelectorAll('span')]
-    expect(parts).toHaveLength(2)
-    expect(parts.every((p) => p.classList.contains('whitespace-nowrap'))).toBe(true)
+    // Screen readers and the phone card read one date and time.
+    expect(time.textContent).toBe(formatDateTime(observation.effectiveDateTime))
+    const date = time.querySelector('[data-date]')!
+    const clock = time.querySelector('[data-time]')!
+    for (const part of [date, clock]) expect(part.className.split(/\s+/)).toEqual(expect.arrayContaining(['whitespace-nowrap', 'md:block']))
+    expect(clock.className.split(/\s+/)).toEqual(expect.arrayContaining(['md:text-xs', 'md:text-slate-500', 'md:dark:text-slate-400']))
+    // The comma between them is heard but not seen once they stack.
+    expect(date.nextElementSibling!.textContent).toBe(', ')
+    expect(date.nextElementSibling!.className).toBe('md:sr-only')
     const value = mounted.el.querySelector('td[data-label="Value"]')!
     expect(value.className).not.toContain('whitespace-nowrap')
     expect(value.querySelector('.flex-wrap')!.textContent).toContain('Abnormal')
@@ -391,6 +444,34 @@ describe('ObservationTable', () => {
     const uncoded = { ...observation, code: { text: 'Pain score' } }
     mounted = await mount(ObservationTable, { observations: [uncoded] })
     expect(mounted.el.querySelector('[data-subline]')!.textContent!.trim()).toBe('Vital Signs')
+  })
+})
+
+describe('DateTimeStack', () => {
+  it('leaves an unreadable value as recorded and a missing one empty', async () => {
+    mounted = await mount(DateTimeStack, { value: 'sometime' })
+    expect(mounted.el.querySelector('time')).toBeNull()
+    expect(mounted.el.textContent).toBe('sometime')
+    mounted.unmount()
+    mounted = await mount(DateTimeStack, { value: undefined })
+    expect(mounted.el.textContent).toBe('')
+  })
+})
+
+describe('RecordId', () => {
+  it('keeps a long ID on one line, cutting only the display, with the whole ID to hover, read and copy', async () => {
+    mounted = await mount(RecordId, { value: observation.id, label: 'Copy observation ID' })
+    const chip = mounted.el.querySelector('[data-record-id] > span')!
+    const cls = chip.className.split(/\s+/)
+    expect(cls).toEqual(expect.arrayContaining(['truncate', 'min-w-0', 'font-mono', 'select-all']))
+    expect(cls).not.toContain('break-words')
+    // The whole ID is in the text, so screen readers read all of it.
+    expect(chip.textContent).toBe(observation.id)
+    expect(chip.getAttribute('aria-hidden')).toBeNull()
+    expect(chip.getAttribute('title')).toBe(observation.id)
+    // Paper shows all of it, wrapped.
+    expect(cls).toEqual(expect.arrayContaining(['print:whitespace-normal', 'print:overflow-visible', 'print:break-all']))
+    expect(mounted.el.querySelector('button')!.getAttribute('aria-label')).toBe('Copy observation ID')
   })
 })
 

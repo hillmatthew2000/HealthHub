@@ -5,12 +5,11 @@ import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatDateTime, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, formatName, isPastEnd, patientName, sentenceCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
@@ -19,6 +18,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 
@@ -196,7 +196,7 @@ function onTabKey(e: KeyboardEvent): void {
           <div class="mb-1.5 flex flex-wrap items-center gap-2">
             <StatusBadge :tone="patient.active ? 'success' : 'neutral'" dot>{{ patient.active ? 'Active' : 'Inactive' }}</StatusBadge>
             <span class="text-muted text-sm">
-              {{ titleCase(patient.gender) }}<template v-if="age(patient.birthDate) !== undefined"> · {{ age(patient.birthDate) }} years</template>
+              {{ sentenceCase(patient.gender) }}<template v-if="age(patient.birthDate) !== undefined"> · {{ age(patient.birthDate) }} years</template>
             </span>
           </div>
         </template>
@@ -272,12 +272,12 @@ function onTabKey(e: KeyboardEvent): void {
           <div class="card-body space-y-6">
             <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <div v-for="(n, i) in patient.name" :key="i">
-                <dt class="term">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
+                <dt class="term">{{ n.use ? `${sentenceCase(n.use)} name` : 'Name' }}</dt>
                 <dd class="mt-1">{{ formatName(n) }}</dd>
               </div>
               <div>
                 <dt class="term">Gender</dt>
-                <dd class="mt-1">{{ titleCase(patient.gender) }}</dd>
+                <dd class="mt-1">{{ sentenceCase(patient.gender) }}</dd>
               </div>
               <div>
                 <dt class="term">Birth date</dt>
@@ -292,7 +292,7 @@ function onTabKey(e: KeyboardEvent): void {
               <h3 class="mb-3 text-sm font-semibold">Contact</h3>
               <ul v-if="patient.telecom?.length" class="space-y-2 text-sm">
                 <li v-for="(t, i) in patient.telecom" :key="i" class="flex flex-wrap items-center gap-2">
-                  <StatusBadge>{{ titleCase(t.system) }}</StatusBadge>
+                  <StatusBadge>{{ sentenceCase(t.system) }}</StatusBadge>
                   <span class="break-all">{{ t.value }}</span>
                   <span v-if="t.use" class="text-muted">({{ t.use }})</span>
                 </li>
@@ -321,14 +321,11 @@ function onTabKey(e: KeyboardEvent): void {
           <dl class="card-body space-y-4 text-sm">
             <div>
               <dt class="term">Patient ID</dt>
-              <dd class="mt-1 flex items-center gap-1">
-                <span class="min-w-0 font-mono text-xs break-words select-all">{{ patient.id }}</span>
-                <CopyButton :value="patient.id" label="Copy patient ID" />
-              </dd>
+              <dd class="mt-1"><RecordId :value="patient.id" label="Copy patient ID" /></dd>
             </div>
             <div>
               <dt class="term">Created</dt>
-              <dd class="mt-1">{{ formatDateTime(patient.createdAt) }}</dd>
+              <dd class="mt-1"><RelativeTime :value="patient.createdAt" show-absolute /></dd>
             </div>
             <div>
               <dt class="term">Last updated</dt>
@@ -395,7 +392,13 @@ function onTabKey(e: KeyboardEvent): void {
         <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
         <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <!-- Opened on the Observations tab, the placeholder is that tab's
+           table rather than the overview cards, so the page does not change
+           shape when the record arrives. -->
+      <div v-if="tab === 'observations' && canObservations" class="table-card" aria-hidden="true" data-panel-skeleton="observations">
+        <ObservationTable :observations="[]" loading />
+      </div>
+      <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3" data-panel-skeleton="overview">
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

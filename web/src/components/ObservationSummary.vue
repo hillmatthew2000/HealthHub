@@ -9,11 +9,11 @@ import {
   observationPatientId,
   observationValue,
   shortId,
-  titleCase,
+  sentenceCase,
 } from '@/lib/format'
-import CopyButton from './CopyButton.vue'
 import ObservationComponents from './ObservationComponents.vue'
 import ReferenceRanges from './ReferenceRanges.vue'
+import RecordId from './RecordId.vue'
 import RelativeTime from './RelativeTime.vue'
 import StatusBadge from './StatusBadge.vue'
 
@@ -74,7 +74,7 @@ const SHOWN = new Set([
 const otherElements = computed(() =>
   Object.keys(o.value)
     .filter((k) => !SHOWN.has(k) && o.value[k] !== undefined && o.value[k] !== null)
-    .map((k) => titleCase(k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())),
+    .map((k) => sentenceCase(k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())),
 )
 </script>
 
@@ -190,10 +190,7 @@ const otherElements = computed(() =>
               {{ patientName ?? `Patient ${shortId(patientId)}` }}
             </RouterLink>
             <p v-else>{{ patientName ?? `Patient ${shortId(patientId)}` }}</p>
-            <p class="mt-1 flex items-center gap-1">
-              <span class="text-muted min-w-0 font-mono text-xs break-words">{{ patientId }}</span>
-              <CopyButton :value="patientId" label="Copy patient ID" />
-            </p>
+            <RecordId :value="patientId" label="Copy patient ID" class="mt-1" />
           </template>
           <p v-else class="text-muted">{{ o.subject.display || o.subject.reference || 'Not recorded' }}</p>
         </div>
@@ -204,14 +201,11 @@ const otherElements = computed(() =>
         <dl class="card-body space-y-4 text-sm">
           <div>
             <dt class="term">Observation ID</dt>
-            <dd class="mt-1 flex items-center gap-1">
-              <span class="min-w-0 font-mono text-xs break-words select-all">{{ o.id }}</span>
-              <CopyButton :value="o.id" label="Copy observation ID" />
-            </dd>
+            <dd class="mt-1"><RecordId :value="o.id" label="Copy observation ID" /></dd>
           </div>
           <div>
             <dt class="term">Recorded</dt>
-            <dd class="mt-1">{{ formatDateTime(o.createdAt) }}</dd>
+            <dd class="mt-1"><RelativeTime :value="o.createdAt" show-absolute /></dd>
           </div>
           <div>
             <dt class="term">Last updated</dt>

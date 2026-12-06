@@ -5,7 +5,7 @@ import { api } from '@/api'
 import type { Gender, Page, Patient, PatientQuery } from '@/api/types'
 import { GENDERS } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { age, formatDate, isPastEnd, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, isPastEnd, patientName, sentenceCase } from '@/lib/format'
 import { parsePatientSearch } from '@/lib/patientForm'
 import { collapseSpaces, describeGivenFamily, givenFamilySearch, matchesGivenNames } from '@/lib/patientSearch'
 import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
@@ -194,7 +194,7 @@ watch(
           <label for="patient-gender" class="label">Gender</label>
           <select id="patient-gender" v-model="filters.gender" class="input" @change="apply()">
             <option value="">Any gender</option>
-            <option v-for="g in GENDERS" :key="g" :value="g">{{ titleCase(g) }}</option>
+            <option v-for="g in GENDERS" :key="g" :value="g">{{ sentenceCase(g) }}</option>
           </select>
         </div>
         <div>
@@ -207,7 +207,7 @@ watch(
         </div>
         <div class="col-span-2 flex items-end gap-2 md:col-span-1">
           <button type="submit" class="btn btn-primary flex-1 md:flex-none"><AppIcon name="search" class="size-4" /> Search</button>
-          <button v-if="hasFilters" type="button" class="btn btn-secondary flex-1 md:flex-none" @click="clear">Clear</button>
+          <button v-if="hasFilters" type="button" class="btn btn-secondary flex-1 md:flex-none" @click="clear">Clear search</button>
         </div>
       </div>
       <p id="patient-search-hint" class="field-hint">
@@ -272,7 +272,7 @@ watch(
                 <td role="cell" class="cell-primary">
                   <RouterLink :to="`/patients/${p.id}`" class="link">{{ patientName(p) }}</RouterLink>
                 </td>
-                <td role="cell" data-label="Gender">{{ titleCase(p.gender) }}</td>
+                <td role="cell" data-label="Gender">{{ sentenceCase(p.gender) }}</td>
                 <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Birth date">
                   <template v-if="p.birthDate">
                     {{ formatDate(p.birthDate) }}

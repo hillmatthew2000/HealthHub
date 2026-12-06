@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import type { Observation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { isAbnormal, observationPatientId, observationListValue, observationTitle, shortId, titleCase, userName } from '@/lib/format'
+import { isAbnormal, observationPatientId, observationListValue, observationTitle, shortId, sentenceCase, userName } from '@/lib/format'
 import { HEALTH_LABELS, useHealth } from '@/lib/health'
 import { usePatientNames } from '@/lib/patientNames'
 import AppIcon, { type IconName } from '@/components/AppIcon.vue'
@@ -347,8 +347,8 @@ onBeforeUnmount(health.stop)
                 </dd>
               </div>
               <div v-for="(v, k) in health.result.value?.checks ?? {}" :key="k" class="flex items-center justify-between gap-3">
-                <dt class="text-muted pl-6">{{ titleCase(String(k)) }}</dt>
-                <dd class="font-medium text-slate-800 dark:text-slate-200">{{ String(v).toLowerCase() === 'ok' ? 'OK' : titleCase(String(v)) }}</dd>
+                <dt class="text-muted pl-6">{{ sentenceCase(String(k)) }}</dt>
+                <dd class="font-medium text-slate-800 dark:text-slate-200">{{ String(v).toLowerCase() === 'ok' ? 'OK' : sentenceCase(String(v)) }}</dd>
               </div>
               <div v-if="health.result.value?.version" class="flex items-center justify-between gap-3">
                 <dt class="text-muted pl-6">Version</dt>

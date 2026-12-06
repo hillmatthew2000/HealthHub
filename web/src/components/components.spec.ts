@@ -106,6 +106,18 @@ describe('EmptyState', () => {
     expect(mounted.el.textContent).toContain('No patients yet')
     expect(mounted.el.textContent).toContain('Create one.')
     expect(byText(mounted.el, 'button', 'New patient')).toBeDefined()
+    // A message inside a page is not the page heading.
+    expect(mounted.el.querySelector('h1')).toBeNull()
+  })
+
+  it('makes the visible title the page heading with page-title, so focus lands on what everyone sees', async () => {
+    mounted = await mount(EmptyState, { title: 'Page not found', pageTitle: true })
+    const h1 = mounted.el.querySelector('h1')!
+    expect(h1.id).toBe('page-title')
+    expect(h1.getAttribute('tabindex')).toBe('-1')
+    expect(h1.textContent!.trim()).toBe('Page not found')
+    expect(h1.className.split(/\s+/)).toContain('focus:outline-none')
+    expect(mounted.el.querySelectorAll('#page-title')).toHaveLength(1)
   })
 })
 
@@ -488,5 +500,12 @@ describe('ConfirmDialog', () => {
     mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', confirmLabel: 'Delete patient', busyLabel: 'Deleting...', busy: true })
     expect(mounted.el.textContent).toContain('Deleting...')
     expect(mounted.el.textContent).not.toContain('Working...')
+  })
+
+  it('lays out a danger dialog like the session warning: icon above the title on phones, beside it from sm', async () => {
+    mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', danger: true })
+    const body = mounted.el.querySelector('[data-dialog-body]')!
+    expect(body.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
+    expect(body.querySelector('h2')!.textContent).toBe('Delete patient?')
   })
 })

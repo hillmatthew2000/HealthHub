@@ -13,6 +13,8 @@ import PatientFormView from './PatientFormView.vue'
 import UserEditView from './UserEditView.vue'
 import AuditView from './AuditView.vue'
 import UsersView from './UsersView.vue'
+import ForbiddenView from './ForbiddenView.vue'
+import NotFoundView from './NotFoundView.vue'
 
 let mounted: Mounted | undefined
 
@@ -230,5 +232,21 @@ describe('user record while it loads', () => {
     expect(header.firstElementChild!.children).toHaveLength(3)
     // No buttons on this page's header, so none are held.
     expect(header.children).toHaveLength(1)
+  })
+})
+
+describe('not found and no access pages', () => {
+  it.each([
+    [NotFoundView, 'Page not found', 'Check the address'],
+    [ForbiddenView, 'You do not have access to this page', 'ask an administrator'],
+  ])('uses the visible title as the one page heading', async (view, title, hint) => {
+    mounted = await mount(view)
+    const headings = mounted.el.querySelectorAll('h1')
+    expect(headings).toHaveLength(1)
+    expect(headings[0]!.id).toBe('page-title')
+    expect(headings[0]!.textContent!.trim()).toBe(title)
+    expect(headings[0]!.className).not.toContain('sr-only')
+    expect(mounted.el.textContent).toContain(hint)
+    expect(byText<HTMLAnchorElement>(mounted.el, 'a', 'Go to dashboard')!.getAttribute('href')).toBe('/')
   })
 })
