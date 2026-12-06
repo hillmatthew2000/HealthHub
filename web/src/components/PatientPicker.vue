@@ -430,7 +430,7 @@ watch(active, async (i) => {
         :aria-selected="item.patient ? item.patient.id === modelValue : false"
         :class="[
           'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm',
-          i === active ? 'bg-brand-50 dark:bg-brand-950/60' : '',
+          i === active ? 'bg-brand-50 forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[color:Highlight] dark:bg-brand-950/60' : '',
           item.kind === 'lookup' && items[i - 1]?.kind === 'patient' ? 'border-t border-slate-100 dark:border-slate-800' : '',
         ]"
         @mousedown.prevent

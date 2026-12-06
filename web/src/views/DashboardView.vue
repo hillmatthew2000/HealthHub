@@ -257,7 +257,7 @@ onBeforeUnmount(health.stop)
         </RouterLink>
       </section>
 
-      <div class="mt-6 grid gap-6 lg:grid-cols-3">
+      <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section v-if="canObservations" class="card overflow-hidden lg:col-span-2" aria-labelledby="recent-title">
           <div class="card-header">
             <div>
@@ -291,8 +291,8 @@ onBeforeUnmount(health.stop)
                 class="flex flex-col gap-2 px-5 py-3.5 hover:bg-slate-50 focus-visible:-outline-offset-2 sm:flex-row sm:items-center sm:gap-4 dark:hover:bg-slate-800/50"
               >
                 <div class="min-w-0 flex-1">
-                  <p class="truncate font-medium text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
-                  <p class="text-muted truncate text-xs">
+                  <p class="font-medium break-words text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
+                  <p class="text-muted text-xs break-words">
                     {{ patientNames.nameOf(observationPatientId(o)) ?? `Patient ${shortId(observationPatientId(o))}` }}
                     · <RelativeTime :value="o.effectiveDateTime" />
                   </p>
@@ -323,7 +323,7 @@ onBeforeUnmount(health.stop)
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block text-sm font-medium text-slate-900 dark:text-white">{{ a.label }}</span>
-                    <span class="text-muted block truncate text-xs">{{ a.text }}</span>
+                    <span class="text-muted block text-xs">{{ a.text }}</span>
                   </span>
                   <AppIcon name="chevron-right" class="text-muted size-4" />
                 </RouterLink>

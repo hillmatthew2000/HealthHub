@@ -17,6 +17,12 @@
   --color-brand-800: #10524e;
   --color-brand-900: #124441;
   --color-brand-950: #032827;
+
+  /* The edge of a form field in the light theme, a step between slate-400
+     and slate-500: 3.6:1 against a white card and 3.5:1 against the
+     slate-50 page, so a field can be found before it is focused (WCAG
+     1.4.11). slate-300 was 1.5:1. style.spec.ts checks both themes. */
+  --color-field-edge: oklch(62% 0.043 257);
 }
 
 @layer base {
@@ -121,12 +127,17 @@
   }
 
   /* Form controls. Inputs use 16px text on small screens so iOS does not
-     zoom in on focus. */
+     zoom in on focus. The edge is at least 3:1 against the card and the
+     page in both themes, so a field can be found before it is focused
+     (WCAG 1.4.11): field-edge in the light theme, slate-500 in the dark.
+     Focus shows as a brand border and ring. Windows high contrast drops
+     the ring, a box shadow, so outline-hidden leaves a transparent outline
+     there, which the system draws in its own colour. */
   .input {
-    @apply block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm
-      placeholder:text-slate-500 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 focus:outline-none
+    @apply block min-h-10 w-full rounded-lg border border-field-edge bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm
+      placeholder:text-slate-500 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 focus:outline-hidden
       disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500
-      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400
+      dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400
       dark:focus:border-brand-400 dark:focus:ring-brand-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-400;
   }
   .input[aria-invalid='true'] {
@@ -165,10 +176,17 @@
   .checkbox:not(:checked, :disabled):hover {
     @apply border-brand-600 dark:border-brand-400;
   }
-  /* In Windows high contrast the system draws its own controls. */
+  /* In Windows high contrast the system draws its own controls, replaces
+     colours with its own and drops fills and shadows. Filled buttons get a
+     transparent border, which the system draws, so they still read as
+     buttons. */
   @media (forced-colors: active) {
     .checkbox {
       appearance: auto;
+    }
+    .btn-primary,
+    .btn-danger {
+      border: 1px solid transparent;
     }
   }
   .choice {
@@ -179,6 +197,13 @@
   }
   .choice:hover .checkbox:not(:checked, :disabled) {
     @apply border-brand-600 dark:border-brand-400;
+  }
+  /* In Windows high contrast a checked choice takes the system's selection
+     colour for its edge, as its brand border and fill are replaced. */
+  @media (forced-colors: active) {
+    .choice:has(:checked) {
+      border-color: Highlight;
+    }
   }
   .form-actions {
     @apply flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end;

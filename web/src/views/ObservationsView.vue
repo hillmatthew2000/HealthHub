@@ -5,14 +5,15 @@ import { api } from '@/api'
 import type { Observation, ObservationQuery, ObservationStatus, Page } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { observationPatientId, titleCase } from '@/lib/format'
+import { isPastEnd, observationPatientId, titleCase } from '@/lib/format'
 import { CATEGORIES } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
-import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -37,6 +38,16 @@ const hasFilters = computed(() => keys.some((k) => qs(route.query, k)))
 const activeFilters = computed(() => keys.filter((k) => qs(route.query, k)).length)
 // On phones the filter form starts collapsed so results are visible first.
 const filtersOpen = ref(false)
+
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  apply({ page: n > 1 ? n : undefined })
+  focusAfterLoad(...RESULTS_FOCUS)
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -124,7 +135,7 @@ watch(
     >
       <span class="flex items-center gap-2">
         <AppIcon name="filter" class="size-4" /> Filters
-        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white">{{ activeFilters }}</span>
+        <span v-if="activeFilters" class="rounded-full bg-brand-600 px-1.5 text-xs text-white forced-colors:outline forced-colors:-outline-offset-1">{{ activeFilters }}</span>
       </span>
       <AppIcon name="chevron-right" :class="filtersOpen ? 'size-4 rotate-90 transition-transform' : 'size-4 transition-transform'" />
     </button>
@@ -140,7 +151,7 @@ watch(
       <!-- Two rows of four on wide screens, the actions closing the second
            row level with the inputs; two columns on tablets, one on phones.
            Six in a row clipped the Code placeholder and the dates on laptops. -->
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <label for="f-status" class="label">Status</label>
           <select id="f-status" v-model="filters.status" class="input">
@@ -203,11 +214,12 @@ watch(
     </form>
 
     <ListStatus :page="page" :loading="loading" :noun="['observation', 'observations']" :filtered="hasFilters" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <ObservationTable v-if="page?.data.length !== 0" :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
-        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['observation', 'observations']" :filtered="hasFilters" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
           <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
           <template v-else>Results recorded for patients appear here.</template>
           <template v-if="hasFilters || auth.can('observations', 'create')" #actions>
@@ -216,7 +228,7 @@ watch(
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"

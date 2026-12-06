@@ -5,12 +5,13 @@ import { api } from '@/api'
 import type { Gender, Page, Patient, PatientQuery } from '@/api/types'
 import { GENDERS } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { age, formatDate, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { parsePatientSearch } from '@/lib/patientForm'
 import { collapseSpaces, describeGivenFamily, givenFamilySearch, matchesGivenNames } from '@/lib/patientSearch'
-import { compactQuery, focusFirstVisible, qint, qs, replaceQuery } from '@/lib/query'
+import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -75,7 +76,10 @@ async function load(): Promise<void> {
       familyTotal.value = all.total
       scanTruncated.value = all.total > all.data.length
       const totalPages = Math.max(1, Math.ceil(kept.length / limit.value))
-      const n = Math.min(pageNo.value, totalPages)
+      // A page past the end stays as asked, as the API leaves it on every
+      // other list, so it says "There is no page 4" rather than quietly
+      // showing the last page under an address that names another.
+      const n = pageNo.value
       page.value = { data: kept.slice((n - 1) * limit.value, n * limit.value), page: n, limit: limit.value, total: kept.length, totalPages }
     } else {
       scanTruncated.value = false
@@ -126,6 +130,16 @@ const offerGivenFamily = computed(() => !appliedSplit.value && !!givenFamilySear
 const appliedText = computed(() => collapseSpaces(qs(route.query, 'q')))
 
 const hasFilters = computed(() => !!(qs(route.query, 'q') || qs(route.query, 'gender') || qs(route.query, 'active')))
+
+/** The page asked for is past the end of the results. */
+const pastEnd = computed(() => isPastEnd(page.value))
+const focusAfterLoad = useFocusAfterLoad(loading)
+
+/** Goes back to a page with results, from a page past the end. */
+function goToPage(n: number): void {
+  apply({ page: n > 1 ? n : undefined })
+  focusAfterLoad(...RESULTS_FOCUS)
+}
 
 /** Why a search found nobody, naming what was searched, and what to try next. */
 const noMatchText = computed(() => {
@@ -202,7 +216,7 @@ watch(
       </p>
       <fieldset v-if="typedSplit" class="mt-3">
         <legend class="label">Read the name as</legend>
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label class="choice py-2.5">
             <input v-model="filters.match" type="radio" name="patient-match" value="" class="checkbox mt-0.5" @change="apply()" />
             <span class="min-w-0 text-sm">
@@ -226,7 +240,7 @@ watch(
     </form>
 
     <ListStatus :page="page" :loading="loading" :noun="['patient', 'patients']" :filtered="hasFilters" />
-    <div class="table-card">
+    <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
         <p
@@ -277,7 +291,8 @@ watch(
             </tbody>
           </table>
         </div>
-        <EmptyState v-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
+        <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['patient', 'patients']" :filtered="hasFilters" @go="goToPage" />
+        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
           <template v-if="appliedSplit && familyTotal > 0">
             {{ familyTotal === 1 ? 'The one patient' : `None of the ${familyTotal} patients` }} with the family name "{{ appliedSplit.family }}"
             {{ familyTotal === 1 ? 'does not have' : 'has' }} a given name starting "{{ appliedSplit.given.join(' ') }}".
@@ -300,7 +315,7 @@ watch(
           </template>
         </EmptyState>
         <PaginationBar
-          v-if="page && page.total > 0"
+          v-if="page && page.total > 0 && !pastEnd"
           :page="page.page"
           :limit="page.limit"
           :total="page.total"

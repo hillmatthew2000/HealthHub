@@ -4,8 +4,8 @@ import { describeResults, type ResultsPage } from '@/lib/format'
 
 // Tells screen reader users what a list now shows after they filter it or
 // change page, through a polite live region, since focus stays on the
-// control they used. The first load is not announced: the page heading
-// already is. Each result is cleared while the next loads, so the same
+// control they used. The first load is not announced, as the page heading
+// already is, unless the page asked for is past the end of the list. Each result is cleared while the next loads, so the same
 // message twice (no matches, then still no matches) is still spoken.
 const props = defineProps<{
   page: ResultsPage | null
@@ -27,7 +27,10 @@ watch(
       return
     }
     if (!props.page) return
-    if (settled) message.value = describeResults(props.page, props.noun, props.filtered)
+    // A page past the end is said even on arrival: the heading alone would
+    // leave the user wondering where the records went.
+    const pastEnd = props.page.total > 0 && props.page.page > Math.max(props.page.totalPages, 1)
+    if (settled || pastEnd) message.value = describeResults(props.page, props.noun, props.filtered)
     settled = true
   },
   { immediate: true },

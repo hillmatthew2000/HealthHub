@@ -205,6 +205,111 @@ describe('observation form reference ranges and components', () => {
   })
 })
 
+describe('observation rows checked on leaving a field', () => {
+  function field(root: ParentNode, label: string, nth = 0): HTMLInputElement {
+    const labels = [...root.querySelectorAll('label')].filter((l) => l.textContent?.replace('*', '').trim() === label)
+    return document.getElementById(labels[nth]!.htmlFor) as HTMLInputElement
+  }
+  function section(el: HTMLElement, title: string): HTMLElement {
+    return byText<HTMLElement>(el, 'h2', title)!.closest('section')!
+  }
+  /** Types as a user would: input events, staying in the field. */
+  async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.focus()
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+  }
+  /** Leaves a field for another, as Tab would. */
+  async function leave(input: HTMLInputElement, to: Element | null = null): Promise<void> {
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }))
+    await flush()
+  }
+  const invalid = (input: HTMLInputElement) => input.getAttribute('aria-invalid') === 'true'
+
+  it('flags a zero limit on leaving it, not while typing, and clears it once fixed', async () => {
+    const update = vi.spyOn(api.observations, 'update')
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    const low = field(ranges, 'Low limit')
+    await type(low, '0')
+    expect(invalid(low)).toBe(false)
+    await leave(low, field(ranges, 'High limit'))
+    expect(invalid(low)).toBe(true)
+    expect(ranges.textContent).toContain('Low limit cannot be 0 yet, as the API drops it.')
+    expect(update).not.toHaveBeenCalled()
+    // Fixed: the error goes without waiting for the user to leave again.
+    await type(low, '0.5')
+    expect(invalid(low)).toBe(false)
+  })
+
+  it('flags a high limit below the low one, and settles it when the low limit changes', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    const high = field(ranges, 'High limit')
+    await type(high, '2')
+    await leave(high, field(ranges, 'Unit'))
+    expect(ranges.textContent).toContain('High limit must not be lower than the low limit')
+    const low = field(ranges, 'Low limit')
+    await type(low, '1')
+    await leave(low, high)
+    expect(invalid(high)).toBe(false)
+  })
+
+  it('says nothing for a new range the user only tabbed through, and asks for a limit once one was cleared', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    const low = field(ranges, 'Low limit', 1)
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(invalid(low)).toBe(false)
+    await type(low, '4')
+    await type(low, '')
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(ranges.textContent).toContain('Low limit or high limit is required, or add a description')
+    // A description is enough: leaving it settles the limit's error.
+    const description = field(ranges, 'Description', 1)
+    await type(description, 'Target')
+    await leave(description)
+    expect(invalid(low)).toBe(false)
+  })
+
+  it('checks component values on leaving them', async () => {
+    const el = await open(['admin'])
+    const components = section(el, 'Components')
+    byText<HTMLButtonElement>(components, 'button', 'Add component')!.click()
+    await flush()
+    await type(field(components, 'Name'), 'Systolic blood pressure')
+    const value = field(components, 'Value')
+    await type(value, 'abc')
+    await leave(value, field(components, 'Unit'))
+    expect(invalid(value)).toBe(true)
+    expect(components.textContent).toContain('Value must be a number')
+    await type(value, '142')
+    expect(invalid(value)).toBe(false)
+  })
+
+  it('keeps each error with its row when a row above it is removed', async () => {
+    const el = await open(['admin'])
+    const ranges = section(el, 'Reference range')
+    byText<HTMLButtonElement>(ranges, 'button', 'Add range')!.click()
+    await flush()
+    const low = field(ranges, 'Low limit', 1)
+    await type(low, '0')
+    await leave(low, field(ranges, 'High limit', 1))
+    expect(invalid(field(ranges, 'Low limit', 0))).toBe(false)
+    expect(invalid(field(ranges, 'Low limit', 1))).toBe(true)
+
+    ranges.querySelector<HTMLButtonElement>('[aria-label="Remove reference range 1"]')!.click()
+    await flush()
+    expect(ranges.querySelectorAll('fieldset')).toHaveLength(1)
+    const left = field(ranges, 'Low limit')
+    expect(left.value).toBe('0')
+    expect(invalid(left)).toBe(true)
+  })
+})
+
 describe('observation page while it loads', () => {
   it('holds the status badge and the buttons this role will see, then swaps in the real ones', async () => {
     let answer: (o: Observation) => void = () => {}
@@ -265,5 +370,79 @@ describe('new observation back link', () => {
     const link = await openNew('')
     expect(link.textContent!.trim()).toBe('Observations')
     expect(link.getAttribute('href')).toBe('/observations')
+  })
+})
+
+describe('observation comparator, value and unit on phones', () => {
+  function resultRow(el: HTMLElement): HTMLElement {
+    const result = byText<HTMLElement>(el, 'h2', 'Result')!.closest('section')!
+    return result.querySelector<HTMLElement>('[data-quantity-row]')!
+  }
+  const field = (row: HTMLElement, label: string) =>
+    document.getElementById([...row.querySelectorAll('label')].find((l) => l.textContent!.replace('*', '').trim() === label)!.htmlFor) as HTMLInputElement
+
+  it('keeps comparator, value and unit together, on one row where the card has room, as component rows do', async () => {
+    const el = await open(['admin'])
+    const row = resultRow(el)
+    const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
+    expect(labels).toEqual(['Comparator', 'Value', 'Unit'])
+    // Three columns on phones once the card is 16rem wide, stacked below
+    // that, and their own places in the six columns from sm up: Value type
+    // takes two, the row the other four.
+    expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
+    expect(row.className).toContain('sm:col-span-4')
+    expect(row.className).toContain('sm:grid-cols-subgrid')
+    expect(row.parentElement!.className).toContain('@container')
+    for (const input of row.querySelectorAll('input, select')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+    expect(field(row, 'Comparator').tagName).toBe('SELECT')
+
+    // The hint spans the row on phones, sits under Unit from sm up, and
+    // still describes the Unit field.
+    const unit = field(row, 'Unit')
+    expect(unit.value).toBe('mmol/L')
+    const hint = document.getElementById(unit.getAttribute('aria-describedby')!)!
+    expect(hint.textContent).toBe('A UCUM unit, such as mmol/L.')
+    expect(hint.parentElement).toBe(row)
+    expect(hint.className).toContain('max-sm:@min-[16rem]:col-span-3')
+    expect(hint.className).toContain('sm:col-start-3')
+  })
+
+  it('names a value error under Value and keeps the hint for Unit', async () => {
+    const el = await open(['admin'])
+    const row = resultRow(el)
+    const value = field(row, 'Value')
+    value.value = 'abc'
+    value.dispatchEvent(new Event('input'))
+    value.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await flush()
+    const error = document.getElementById(value.getAttribute('aria-describedby')!)!
+    expect(error.textContent).toContain('Value')
+    expect(error.closest('[data-field="valueQuantity"]')).not.toBeNull()
+    expect(document.getElementById(field(row, 'Unit').getAttribute('aria-describedby')!)!.textContent).toBe('A UCUM unit, such as mmol/L.')
+  })
+
+  it('still saves the comparator chosen in the row', async () => {
+    const update = vi.spyOn(api.observations, 'update').mockImplementation(async (_id, o) => ({ ...observation, ...o }) as Observation)
+    const el = await open(['admin'])
+    const comparator = field(resultRow(el), 'Comparator') as unknown as HTMLSelectElement
+    expect([...comparator.options].map((o) => o.textContent)).toContain('<')
+    comparator.value = '<'
+    comparator.dispatchEvent(new Event('change'))
+    await flush()
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flush()
+    expect(update).toHaveBeenCalledOnce()
+    expect(update.mock.calls[0]![1].valueQuantity).toMatchObject({ value: 5.4, unit: 'mmol/L', comparator: '<' })
+  })
+
+  it('leaves the row out for a value that is not a quantity', async () => {
+    const el = await open(['admin'])
+    const result = byText<HTMLElement>(el, 'h2', 'Result')!.closest('section')!
+    const type = [...result.querySelectorAll('label')].find((l) => l.textContent!.trim() === 'Value type')!
+    const select = document.getElementById(type.htmlFor) as HTMLSelectElement
+    select.value = 'string'
+    select.dispatchEvent(new Event('change'))
+    await flush()
+    expect(result.querySelector('[data-quantity-row]')).toBeNull()
   })
 })

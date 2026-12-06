@@ -401,6 +401,88 @@ describe('ToastHost', () => {
   })
 })
 
+describe('ToastHost focus', () => {
+  // A page with a main area and two controls, and the toasts after it, as in App.vue.
+  const Page = {
+    render: () => [
+      h('main', { id: 'main', tabindex: -1 }, [h('button', { id: 'save' }, 'Save'), h('button', { id: 'other' }, 'Other')]),
+      h(ToastHost),
+    ],
+  }
+  const dismissButtons = () => [...mounted!.el.querySelectorAll<HTMLButtonElement>('[data-toast-dismiss]')]
+  const button = (id: string) => document.getElementById(id) as HTMLButtonElement
+
+  it('never takes focus when a toast appears', async () => {
+    mounted = await mount(Page)
+    button('save').focus()
+    useToastStore().success('Patient updated.')
+    await flush()
+    expect(dismissButtons()).toHaveLength(1)
+    expect(document.activeElement).toBe(button('save'))
+  })
+
+  it('returns focus to where it came from when the toast is dismissed', async () => {
+    mounted = await mount(Page)
+    const t = useToastStore()
+    t.success('Patient updated.')
+    await flush()
+    button('other').focus()
+    dismissButtons()[0]!.focus()
+    expect(document.activeElement).toBe(dismissButtons()[0])
+    dismissButtons()[0]!.click()
+    await flush()
+    expect(t.toasts).toHaveLength(0)
+    expect(document.activeElement).toBe(button('other'))
+  })
+
+  it('dismisses the focused toast with Escape, returning focus the same way', async () => {
+    mounted = await mount(Page)
+    const t = useToastStore()
+    t.error('Could not save.')
+    await flush()
+    button('save').focus()
+    const dismiss = dismissButtons()[0]!
+    dismiss.focus()
+    dismiss.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flush()
+    expect(t.toasts).toHaveLength(0)
+    expect(document.activeElement).toBe(button('save'))
+  })
+
+  it('moves to the next toast, then the main content, when the control it came from has gone', async () => {
+    mounted = await mount(Page)
+    const t = useToastStore()
+    t.success('Patient updated.')
+    t.info('Two more records changed.')
+    await flush()
+    button('other').focus()
+    dismissButtons()[0]!.focus()
+    button('other').remove()
+    dismissButtons()[0]!.click()
+    await flush()
+    expect(t.toasts).toHaveLength(1)
+    const next = byText(mounted.el, '[role="status"]', 'Two more records changed.')!.querySelector('[data-toast-dismiss]') as HTMLButtonElement
+    expect(document.activeElement).toBe(next)
+    next.click()
+    await flush()
+    expect(t.toasts).toHaveLength(0)
+    expect(document.activeElement).toBe(document.getElementById('main'))
+  })
+
+  it('returns focus when newer toasts push out the one that has it', async () => {
+    mounted = await mount(Page)
+    const t = useToastStore()
+    t.info('First.')
+    await flush()
+    button('save').focus()
+    dismissButtons()[0]!.focus()
+    for (let i = 0; i < MAX_TOASTS; i++) t.info(`Newer ${i}.`)
+    await flush()
+    expect(t.toasts.map((x) => x.message)).not.toContain('First.')
+    expect(document.activeElement).toBe(button('save'))
+  })
+})
+
 describe('ConfirmDialog', () => {
   it('names what it is doing while busy', async () => {
     mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', confirmLabel: 'Delete patient', busyLabel: 'Deleting...', busy: true })

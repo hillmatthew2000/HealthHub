@@ -71,13 +71,16 @@ const checks = useFieldValidation(() => validatePatientForm(form.value), errors)
 
 // Adding a contact or address focuses it; removing one moves focus to the
 // next row (or Add) and announces it, so keyboard users keep their place.
+// The errors of the rows after it move up with them.
 const contacts = useEditableRows(
   () => form.value.telecom,
   (_t, i) => `Contact ${i + 1}`,
+  (i) => checks.rowRemoved('telecom', i),
 )
 const addresses = useEditableRows(
   () => form.value.address,
   (_a, i) => `Address ${i + 1}`,
+  (i) => checks.rowRemoved('address', i),
 )
 
 async function focusFirstError(): Promise<void> {
@@ -129,7 +132,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
       <ProblemAlert v-if="submitError" :error="submitError" :title="isEdit ? 'Could not save the patient' : 'Could not create the patient'" />
 
       <FormSection title="Name" description="The name staff use to find and address the patient.">
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField v-slot="{ attrs }" label="Given names" :error="err('name[0].given')" field="name[0].given" hint="Separate multiple given names with spaces." required>
             <input v-bind="attrs" v-model="form.given" class="input" autocomplete="off" />
           </FormField>
@@ -155,7 +158,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
       </FormSection>
 
       <FormSection title="Details">
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <FormField v-slot="{ attrs }" label="Gender" :error="err('gender')" field="gender" required>
             <select v-bind="attrs" v-model="form.gender" class="input">
               <option value="" disabled>Select</option>
@@ -188,7 +191,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
         <fieldset
           v-for="(t, i) in form.telecom"
           :key="rowKey(t)"
-          class="grid items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
+          class="grid grid-cols-1 items-start gap-3 border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 sm:grid-cols-[8rem_5rem_1fr] md:grid-cols-[8rem_1fr_8rem_5rem_auto] dark:border-slate-800"
         >
           <legend class="sr-only">Contact {{ i + 1 }}</legend>
           <FormField :id="contacts.firstId(t)" v-slot="{ attrs }" label="Type" :error="err(`telecom[${i}].system`)" :field="`telecom[${i}].system`" required>
@@ -196,7 +199,15 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
               <option v-for="s in TELECOM_SYSTEMS" :key="s" :value="s">{{ titleCase(s) }}</option>
             </select>
           </FormField>
-          <FormField v-slot="{ attrs }" label="Value" :error="err(`telecom[${i}].value`)" :field="`telecom[${i}].value`" required>
+          <!-- From 640 to 767 pixels, Value takes the rest of the first line and Use, Rank and Remove move to a second, so an email address fits. -->
+          <FormField
+            v-slot="{ attrs }"
+            class="sm:col-span-2 md:col-span-1"
+            label="Value"
+            :error="err(`telecom[${i}].value`)"
+            :field="`telecom[${i}].value`"
+            required
+          >
             <input v-bind="attrs" v-model="t.value" class="input" maxlength="254" :type="t.system === 'email' ? 'email' : t.system === 'url' ? 'url' : 'text'" />
           </FormField>
           <FormField v-slot="{ attrs }" label="Use" :error="err(`telecom[${i}].use`)" :field="`telecom[${i}].use`">
@@ -235,7 +246,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
           class="border-t border-slate-100 py-4 first-of-type:border-0 first-of-type:pt-0 last-of-type:pb-0 dark:border-slate-800"
         >
           <legend class="sr-only">Address {{ i + 1 }}</legend>
-          <div class="grid gap-3 sm:grid-cols-6">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
             <FormField :id="addresses.firstId(a)" v-slot="{ attrs }" label="Use" :error="err(`address[${i}].use`)" :field="`address[${i}].use`" class="sm:col-span-2">
               <select v-bind="attrs" v-model="a.use" class="input">
                 <option value="">Any</option>
@@ -297,7 +308,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
     <div v-else class="space-y-6" aria-busy="true" aria-label="Loading patient">
       <div v-for="i in 3" :key="i" class="card space-y-4 p-5">
         <div class="skeleton h-5 w-32" />
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div v-for="j in 4" :key="j" class="space-y-2">
             <div class="skeleton h-3 w-24" />
             <div class="skeleton h-10 w-full" />

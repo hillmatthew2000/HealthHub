@@ -79,7 +79,7 @@ const otherElements = computed(() =>
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-4">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:grid-cols-3 print:gap-4">
     <div class="space-y-6 lg:col-span-2 print:col-span-2 print:space-y-4">
       <section class="card" aria-labelledby="obs-result-title">
         <div class="card-header"><h2 id="obs-result-title" class="card-title">Result</h2></div>
@@ -94,7 +94,7 @@ const otherElements = computed(() =>
             <p v-else class="text-muted text-lg">{{ absentReason ? `No value: ${absentReason}` : 'No value recorded' }}</p>
             <StatusBadge v-if="isAbnormal(o)" tone="danger">Abnormal</StatusBadge>
           </div>
-          <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
             <div>
               <dt class="term">Effective</dt>
               <dd class="mt-1">
@@ -132,7 +132,7 @@ const otherElements = computed(() =>
         <div class="card-header"><h2 id="obs-code-title" class="card-title">What was observed</h2></div>
         <div class="card-body space-y-4 text-sm">
           <p v-if="o.code.text">{{ o.code.text }}</p>
-          <dl v-for="(c, i) in codings" :key="i" class="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+          <dl v-for="(c, i) in codings" :key="i" class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-3">
             <div>
               <dt class="term">Code</dt>
               <dd class="mt-1 font-mono">{{ c.code || 'None' }}</dd>
@@ -147,7 +147,7 @@ const otherElements = computed(() =>
             </div>
           </dl>
           <p v-if="!o.code.text && codings.length === 0" class="text-muted">No code recorded.</p>
-          <dl v-if="bodySite || method" class="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+          <dl v-if="bodySite || method" class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-3">
             <div v-if="bodySite">
               <dt class="term">Body site</dt>
               <dd class="mt-1">{{ bodySite }}</dd>

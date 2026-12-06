@@ -152,6 +152,26 @@ describe('checking fields when the user leaves them', () => {
     expect(invalid(family)).toBe(false)
   })
 
+  it('keeps a contact error with its row when a contact above it is removed', async () => {
+    const el = await open('/patients/new')
+    const add = byText<HTMLButtonElement>(el, 'button', 'Add contact')!
+    add.click()
+    await flush()
+    add.click()
+    await flush()
+    const rank = (n: number) => document.getElementById([...el.querySelectorAll('label')].filter((l) => l.textContent!.trim() === 'Rank')[n]!.htmlFor) as HTMLInputElement
+    type(rank(1), 'first')
+    await flush()
+    await leave(rank(1))
+    expect(invalid(rank(0))).toBe(false)
+    expect(invalid(rank(1))).toBe(true)
+
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove contact 1"]')!.click()
+    await flush()
+    expect(rank(0).value).toBe('first')
+    expect(invalid(rank(0))).toBe(true)
+  })
+
   it('checks the sign in email on leaving it', async () => {
     const el = await open('/login', false)
     const email = field(el, 'Email')

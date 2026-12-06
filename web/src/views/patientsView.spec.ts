@@ -82,6 +82,22 @@ describe('patient list name search', () => {
     expect(el.textContent).toContain('None of the 28 patients with the family name "Berg" has a given name starting "Zoe".')
   })
 
+  it('says a page past the end of the narrowed results is past the end, rather than showing the last page', async () => {
+    vi.spyOn(api.patients, 'list').mockResolvedValue(pageOf(berg))
+    const el = await open('/patients?q=Anna%20Berg&match=given&page=3')
+    const card = el.querySelector<HTMLElement>('[data-results]')!
+    expect(rows(el)).toEqual([])
+    expect(card.textContent).toContain('There is no page 3')
+    expect(card.textContent).toContain('The only matching patient is on page 1.')
+    expect(card.textContent).not.toContain('No matching patients')
+    expect(card.querySelector('nav[aria-label="Pagination"]')).toBeNull()
+
+    byText<HTMLButtonElement>(card, 'button', 'Go to page 1')!.click()
+    await settle()
+    expect(mounted!.router.currentRoute.value.query).toEqual({ q: 'Anna Berg', match: 'given' })
+    expect(rows(el)).toEqual(['Anna Maria Berg'])
+  })
+
   it('warns when there are more patients of that family name than one request checks', async () => {
     vi.spyOn(api.patients, 'list').mockResolvedValue(pageOf(berg, 240))
     const el = await open('/patients?q=Anna%20Berg&match=given')
