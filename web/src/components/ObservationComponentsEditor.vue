@@ -68,11 +68,16 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
           <AppIcon name="trash" class="size-4" /> Remove
         </button>
       </div>
+      <!-- From 640 to 767 pixels Name, Code and Code system take a third of
+           the row each. A sixth left Code 82 to 103 pixels wide, about ten
+           characters, and far narrower than on a phone. Name keeps room for
+           "Diastolic blood pressure". Phones stack the fields and md and up
+           keep the sixths. -->
       <div class="@container grid grid-cols-1 gap-3 sm:grid-cols-6">
-        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" :field="`component[${i}].name`" class="sm:col-span-3">
+        <FormField :id="firstId(r)" v-slot="{ attrs }" label="Name" :field="`component[${i}].name`" class="sm:col-span-3 sm:max-md:col-span-2" data-name-field>
           <input v-bind="attrs" v-model="r.name" class="input" autocomplete="off" placeholder="Systolic blood pressure" />
         </FormField>
-        <FormField v-slot="{ attrs }" label="Code" :error="err(`component[${i}].code`)" :field="`component[${i}].code`" class="sm:col-span-1">
+        <FormField v-slot="{ attrs }" label="Code" :error="err(`component[${i}].code`)" :field="`component[${i}].code`" class="sm:col-span-1 sm:max-md:col-span-2" data-code-field>
           <input v-bind="attrs" v-model="r.code" class="input font-mono" autocomplete="off" placeholder="8480-6" />
         </FormField>
         <FormField v-slot="{ attrs }" label="Code system" class="sm:col-span-2">

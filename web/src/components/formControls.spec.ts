@@ -61,6 +61,18 @@ describe('component rows on phones', () => {
     expect(unit.className.split(/\s+/)).not.toContain('sm:col-span-2')
   })
 
+  it('gives Name, Code and Code system a third each from 640 to 767 pixels, and keeps the sixths elsewhere', async () => {
+    const props = reactive({ modelValue: [emptyComponentRow()], errors: {} })
+    mounted = await mount(ObservationComponentsEditor, props)
+    const field = (label: string) =>
+      [...mounted!.el.querySelectorAll<HTMLElement>('[data-field], div')].find((d) => d.querySelector(':scope > label')?.textContent?.replace('*', '').trim() === label)!
+    const classes = (label: string) => field(label).className.split(/\s+/)
+    expect(classes('Name')).toEqual(expect.arrayContaining(['sm:col-span-3', 'sm:max-md:col-span-2']))
+    expect(classes('Code')).toEqual(expect.arrayContaining(['sm:col-span-1', 'sm:max-md:col-span-2']))
+    expect(classes('Code system')).toContain('sm:col-span-2')
+    expect(classes('Code system').some((c) => c.startsWith('sm:max-md:'))).toBe(false)
+  })
+
   it('leaves the row out for a value that is not a quantity', async () => {
     const props = reactive({ modelValue: [{ ...emptyComponentRow(), valueType: 'string' as const }], errors: {} })
     mounted = await mount(ObservationComponentsEditor, props)
