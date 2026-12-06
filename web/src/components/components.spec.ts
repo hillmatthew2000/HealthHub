@@ -106,6 +106,18 @@ describe('EmptyState', () => {
     expect(mounted.el.textContent).toContain('No patients yet')
     expect(mounted.el.textContent).toContain('Create one.')
     expect(byText(mounted.el, 'button', 'New patient')).toBeDefined()
+    // A message inside a page is not the page heading.
+    expect(mounted.el.querySelector('h1')).toBeNull()
+  })
+
+  it('makes the visible title the page heading with page-title, so focus lands on what everyone sees', async () => {
+    mounted = await mount(EmptyState, { title: 'Page not found', pageTitle: true })
+    const h1 = mounted.el.querySelector('h1')!
+    expect(h1.id).toBe('page-title')
+    expect(h1.getAttribute('tabindex')).toBe('-1')
+    expect(h1.textContent!.trim()).toBe('Page not found')
+    expect(h1.className.split(/\s+/)).toContain('focus:outline-none')
+    expect(mounted.el.querySelectorAll('#page-title')).toHaveLength(1)
   })
 })
 
