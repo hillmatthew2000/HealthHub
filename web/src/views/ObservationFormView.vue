@@ -26,7 +26,6 @@ import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
 import { type Errors, fieldError, hasErrors, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import CopyButton from '@/components/CopyButton.vue'
 import FormField from '@/components/FormField.vue'
 import FormSection from '@/components/FormSection.vue'
 import ObservationComponentsEditor from '@/components/ObservationComponentsEditor.vue'
@@ -35,6 +34,7 @@ import ObservationSummary from '@/components/ObservationSummary.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RecordId from '@/components/RecordId.vue'
 import ReferenceRangesEditor from '@/components/ReferenceRangesEditor.vue'
 import Spinner from '@/components/Spinner.vue'
 
@@ -410,11 +410,13 @@ const backLabel = computed(() => {
         <ObservationComponentsEditor v-model="form.component" :errors="errors" @removed="(i) => checks.rowRemoved('component', i)" />
       </fieldset>
 
-      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <!-- The observation ID as the same chip as on the record pages: on
+           one line, ending in an ellipsis where there is no room for it. -->
+      <div v-if="original" class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-observation-footer>
         <span>Recorded {{ formatDateTime(original.createdAt) }}, last updated {{ formatDateTime(original.updatedAt) }}.</span>
-        <span class="inline-flex items-center gap-1">
-          <span class="font-mono select-all">{{ original.id }}</span>
-          <CopyButton :value="original.id" label="Copy observation ID" />
+        <span class="flex max-w-full min-w-0 items-center gap-1.5">
+          <span class="shrink-0">Observation ID</span>
+          <RecordId :value="original.id" label="Copy observation ID" />
         </span>
       </div>
 

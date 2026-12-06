@@ -113,6 +113,22 @@ describe('observation page printing', () => {
     expect(el.querySelector('p.print\\:block')!.textContent).toContain('Unsaved changes are not included.')
   })
 
+  it('shows the observation ID in the form footer as the same chip as the record pages', async () => {
+    const el = await open(['admin'])
+    const footer = el.querySelector('form [data-observation-footer]')!
+    expect(footer.textContent).toContain('Recorded')
+    const id = footer.querySelector('[data-record-id]')!
+    const chip = id.querySelector(':scope > span')!
+    expect(chip.textContent).toBe(OID)
+    expect(chip.getAttribute('title')).toBe(OID)
+    expect(chip.className.split(/\s+/)).toEqual(expect.arrayContaining(['truncate', 'min-w-0', 'font-mono', 'select-all']))
+    expect(id.querySelector('button')!.getAttribute('aria-label')).toBe('Copy observation ID')
+    // A visible name for the ID, and room to shrink on a narrow phone.
+    expect(id.parentElement!.textContent).toContain('Observation ID')
+    expect(id.parentElement!.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full']))
+    expect(footer.querySelectorAll('[data-record-id]')).toHaveLength(1)
+  })
+
   it('offers Print on the read-only view too, without a second summary', async () => {
     const el = await open(['nurse'])
     expect(el.querySelector('form')).toBeNull()
