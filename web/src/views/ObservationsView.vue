@@ -5,7 +5,7 @@ import { api } from '@/api'
 import type { Observation, ObservationQuery, ObservationStatus, Page } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
-import { isPastEnd, observationPatientId, titleCase } from '@/lib/format'
+import { isPastEnd, observationPatientId, observationStatusLabel } from '@/lib/format'
 import { CATEGORIES } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
 import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
@@ -156,7 +156,7 @@ watch(
           <label for="f-status" class="label">Status</label>
           <select id="f-status" v-model="filters.status" class="input">
             <option value="">Any</option>
-            <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ titleCase(s) }}</option>
+            <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ observationStatusLabel(s) }}</option>
           </select>
         </div>
         <div>

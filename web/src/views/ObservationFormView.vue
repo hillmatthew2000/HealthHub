@@ -6,7 +6,7 @@ import type { Observation, Patient } from '@/api/types'
 import { OBSERVATION_STATUSES } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { conceptText, formatDateTime, observationPatientId, observationTitle, observationValue, patientName, titleCase } from '@/lib/format'
+import { conceptText, formatDateTime, observationPatientId, observationTitle, observationStatusLabel, observationValue, patientName } from '@/lib/format'
 import {
   CATEGORIES,
   COMPARATORS,
@@ -292,7 +292,7 @@ const backLabel = computed(() => {
             </FormField>
             <FormField v-slot="{ attrs }" label="Status" :error="err('status')" field="status" class="sm:col-span-2" required>
               <select v-bind="attrs" v-model="form.status" class="input">
-                <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ titleCase(s) }}</option>
+                <option v-for="s in OBSERVATION_STATUSES" :key="s" :value="s">{{ observationStatusLabel(s) }}</option>
               </select>
             </FormField>
             <FormField v-slot="{ attrs }" label="Effective" :error="err('effectiveDateTime')" field="effectiveDateTime" class="sm:col-span-2" required>

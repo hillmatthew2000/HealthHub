@@ -166,7 +166,7 @@ async function submit(): Promise<void> {
 
         <div class="text-muted mt-6 flex flex-col items-center gap-3 text-center text-xs">
           <HealthBadge detailed />
-          <p>Authorised staff only. Access is logged.</p>
+          <p>Authorized staff only. Access is logged.</p>
         </div>
       </div>
     </main>

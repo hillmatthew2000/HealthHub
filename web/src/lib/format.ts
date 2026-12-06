@@ -233,6 +233,15 @@ export function titleCase(s: string): string {
   return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
 }
 
+/**
+ * An observation status as the app shows it. The value stays the FHIR code
+ * the API sends and reads, such as "cancelled"; only the label uses
+ * American spelling.
+ */
+export function observationStatusLabel(status: string): string {
+  return status === 'cancelled' ? 'Canceled' : titleCase(status)
+}
+
 const relativeFmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const relativeSteps: [Intl.RelativeTimeFormatUnit, number][] = [
   ['second', 60],

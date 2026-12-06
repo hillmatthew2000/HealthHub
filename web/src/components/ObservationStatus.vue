@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import StatusBadge, { type Tone } from './StatusBadge.vue'
-import { titleCase } from '@/lib/format'
+import { observationStatusLabel } from '@/lib/format'
 
 const props = defineProps<{ status: string }>()
 
@@ -19,5 +19,5 @@ const tone = computed(() => tones[props.status] ?? 'neutral')
 </script>
 
 <template>
-  <StatusBadge :tone="tone" dot>{{ titleCase(status) }}</StatusBadge>
+  <StatusBadge :tone="tone" dot>{{ observationStatusLabel(status) }}</StatusBadge>
 </template>
