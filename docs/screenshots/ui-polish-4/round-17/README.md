@@ -26,8 +26,8 @@ directly. File names are `<shot>--<device>-<theme>.png`:
 - `observation-canceled` (w1280): a canceled observation's badge and the
   selected status in the form.
 - `audit` (w768, w1024, w1280): IPv6 client addresses wrap only after a
-  colon. Before, the line under the actor broke anywhere; at 768 and 1024
-  px the breaks happened to land after colons, but at 900 and 1200 px
+  colon. Before, the line under the actor broke anywhere; at 768, 1024
+  and 1200 px the breaks happened to land after colons, but at 900 px
   they split groups such as "8a2 | e:370". At 1280 px the Client column
   now wraps a long address after a colon instead of growing to fit it, so
   the second row drops from 125 to 77 px: Records' ID chips take two
