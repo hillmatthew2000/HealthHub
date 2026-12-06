@@ -5,7 +5,7 @@ import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatDateTime, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
@@ -328,7 +328,7 @@ function onTabKey(e: KeyboardEvent): void {
             </div>
             <div>
               <dt class="term">Created</dt>
-              <dd class="mt-1">{{ formatDateTime(patient.createdAt) }}</dd>
+              <dd class="mt-1"><RelativeTime :value="patient.createdAt" show-absolute /></dd>
             </div>
             <div>
               <dt class="term">Last updated</dt>
@@ -395,7 +395,13 @@ function onTabKey(e: KeyboardEvent): void {
         <div class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-16" /></div>
         <div v-if="canObservations" class="-mb-px flex min-h-11 items-center px-4"><div class="skeleton h-4 w-28" /></div>
       </div>
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <!-- Opened on the Observations tab, the placeholder is that tab's
+           table rather than the overview cards, so the page does not change
+           shape when the record arrives. -->
+      <div v-if="tab === 'observations' && canObservations" class="table-card" aria-hidden="true" data-panel-skeleton="observations">
+        <ObservationTable :observations="[]" loading />
+      </div>
+      <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3" data-panel-skeleton="overview">
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
