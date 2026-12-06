@@ -41,12 +41,24 @@ describe('component rows on phones', () => {
     const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
     expect(labels).toEqual(['Comparator', 'Value', 'Unit'])
     // Three columns on phones once the card is 16rem wide, stacked below that,
-    // and the row's own places in the six columns from sm up.
+    // the same three columns in the row's four sixths from 640 to 767 pixels,
+    // and the row's own places in the six columns from md up.
     expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
-    expect(row.className).toContain('sm:grid-cols-subgrid')
+    expect(row.className).toContain('sm:max-md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
+    expect(row.className).toContain('md:grid-cols-subgrid')
+    expect(row.className.split(/\s+/)).not.toContain('sm:grid-cols-subgrid')
     expect(row.parentElement!.className).toContain('@container')
     // Each field keeps its own label.
     for (const input of row.querySelectorAll('input, select')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+  })
+
+  it('spans Unit over two of the six columns only from md up, so it fits the three column row below that', async () => {
+    const props = reactive({ modelValue: [emptyComponentRow()], errors: {} })
+    mounted = await mount(ObservationComponentsEditor, props)
+    const row = mounted.el.querySelector<HTMLElement>('[data-quantity-row]')!
+    const unit = [...row.children].find((c) => c.querySelector('label')?.textContent?.trim() === 'Unit')!
+    expect(unit.className).toContain('md:col-span-2')
+    expect(unit.className.split(/\s+/)).not.toContain('sm:col-span-2')
   })
 
   it('leaves the row out for a value that is not a quantity', async () => {

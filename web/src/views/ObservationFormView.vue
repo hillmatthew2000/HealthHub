@@ -344,12 +344,14 @@ const backLabel = computed(() => {
                  they share a row where the card has room (a container query
                  at 16rem, which a 360 pixel screen gives) and stack below
                  that, as component rows do. The unit hint runs under the row
-                 rather than wrapping in the narrow Unit column. From sm up a
-                 subgrid keeps their places in the six columns, with the hint
-                 under Unit, as before. -->
+                 rather than wrapping in the narrow Unit column. From 640 to
+                 767 pixels a sixth of the card left Comparator and Value
+                 narrower than on a phone, so the row keeps those phone
+                 columns in its four sixths. From md up a subgrid keeps their
+                 places in the six columns, with the hint under Unit. -->
             <div
               v-if="form.valueType === 'quantity'"
-              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+              class="grid grid-cols-1 gap-4 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:max-md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] md:grid-cols-subgrid"
               data-quantity-row
             >
               <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
@@ -361,10 +363,10 @@ const backLabel = computed(() => {
               <FormField v-slot="{ attrs }" label="Value" :error="err('valueQuantity')" field="valueQuantity" class="sm:col-span-1" required>
                 <input v-bind="attrs" v-model="form.quantityValue" class="input tabular-nums" inputmode="decimal" />
               </FormField>
-              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+              <FormField :id="unitId" v-slot="{ attrs }" label="Unit" class="md:col-span-2">
                 <input v-bind="attrs" v-model="form.quantityUnit" class="input" :aria-describedby="`${unitId}-hint`" />
               </FormField>
-              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:col-span-2 sm:col-start-3">A UCUM unit, such as mmol/L.</p>
+              <p :id="`${unitId}-hint`" class="field-hint -mt-2.5 max-sm:@min-[16rem]:col-span-3 sm:max-md:col-span-3 md:col-span-2 md:col-start-3">A UCUM unit, such as mmol/L.</p>
             </div>
             <FormField v-else-if="form.valueType === 'string'" v-slot="{ attrs }" label="Value" :error="err('valueString')" field="valueString" class="sm:col-span-4" required>
               <input v-bind="attrs" v-model="form.valueString" class="input" maxlength="10000" />

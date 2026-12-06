@@ -91,11 +91,13 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
         </FormField>
         <!-- Comparator, value and unit read as one quantity, so on phones
              they share a row where the card has room (16rem fits them at
-             360 pixels) and stack below that. From sm up they take their
-             places in the row's six columns, as before. -->
+             360 pixels) and stack below that. From 640 to 767 pixels the
+             row keeps those phone columns in its four sixths, as a sixth
+             of the card left Comparator and Value narrower than on a phone.
+             From md up they take their places in the row's six columns. -->
         <div
           v-if="r.valueType === 'quantity'"
-          class="grid grid-cols-1 gap-3 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:grid-cols-subgrid"
+          class="grid grid-cols-1 gap-3 max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:col-span-4 sm:max-md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] md:grid-cols-subgrid"
           data-quantity-row
         >
           <FormField v-slot="{ attrs }" label="Comparator" class="sm:col-span-1">
@@ -107,7 +109,7 @@ const { firstId, setAddButton, announce, add, remove } = useEditableRows(() => r
           <FormField v-slot="{ attrs }" label="Value" :error="err(`component[${i}].valueQuantity`)" :field="`component[${i}].valueQuantity`" class="sm:col-span-1" required>
             <input v-bind="attrs" v-model="r.quantityValue" class="input tabular-nums" inputmode="decimal" autocomplete="off" />
           </FormField>
-          <FormField v-slot="{ attrs }" label="Unit" class="sm:col-span-2">
+          <FormField v-slot="{ attrs }" label="Unit" class="md:col-span-2">
             <input v-bind="attrs" v-model="r.quantityUnit" class="input" autocomplete="off" />
           </FormField>
         </div>

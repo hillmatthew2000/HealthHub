@@ -387,24 +387,33 @@ describe('observation comparator, value and unit on phones', () => {
     const labels = [...row.querySelectorAll('label')].map((l) => l.textContent!.replace('*', '').trim())
     expect(labels).toEqual(['Comparator', 'Value', 'Unit'])
     // Three columns on phones once the card is 16rem wide, stacked below
-    // that, and their own places in the six columns from sm up: Value type
-    // takes two, the row the other four.
+    // that. From sm up Value type takes two of the six columns and the row
+    // the other four: from 640 to 767 pixels the row keeps the phone
+    // columns there, as a sixth each left Comparator and Value narrower than
+    // on a phone, and from md up a subgrid gives each its own place.
     expect(row.className).toContain('max-sm:@min-[16rem]:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
     expect(row.className).toContain('sm:col-span-4')
-    expect(row.className).toContain('sm:grid-cols-subgrid')
+    expect(row.className).toContain('sm:max-md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)]')
+    expect(row.className).toContain('md:grid-cols-subgrid')
+    expect(row.className.split(/\s+/)).not.toContain('sm:grid-cols-subgrid')
     expect(row.parentElement!.className).toContain('@container')
     for (const input of row.querySelectorAll('input, select')) expect(row.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
     expect(field(row, 'Comparator').tagName).toBe('SELECT')
 
-    // The hint spans the row on phones, sits under Unit from sm up, and
-    // still describes the Unit field.
+    // The hint spans the row on phones and from 640 to 767 pixels, sits
+    // under Unit from md up, and still describes the Unit field.
     const unit = field(row, 'Unit')
     expect(unit.value).toBe('mmol/L')
     const hint = document.getElementById(unit.getAttribute('aria-describedby')!)!
     expect(hint.textContent).toBe('A UCUM unit, such as mmol/L.')
     expect(hint.parentElement).toBe(row)
     expect(hint.className).toContain('max-sm:@min-[16rem]:col-span-3')
-    expect(hint.className).toContain('sm:col-start-3')
+    expect(hint.className).toContain('sm:max-md:col-span-3')
+    expect(hint.className).toContain('md:col-start-3')
+    // Unit spans two of the six columns only once the subgrid applies.
+    const unitCell = [...row.children].find((c) => c.querySelector('label')?.textContent?.trim() === 'Unit')!
+    expect(unitCell.className).toContain('md:col-span-2')
+    expect(unitCell.className.split(/\s+/)).not.toContain('sm:col-span-2')
   })
 
   it('names a value error under Value and keeps the hint for Unit', async () => {
