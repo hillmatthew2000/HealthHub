@@ -110,8 +110,11 @@ watch(() => route.query, () => void load(), { immediate: true })
                 <td role="cell" data-label="Status">
                   <StatusBadge :tone="u.active ? 'success' : 'neutral'" dot>{{ u.active ? 'Active' : 'Deactivated' }}</StatusBadge>
                 </td>
+                <!-- The exact time shows under the relative one from xl. At
+                     1024 pixels it made the table 18 pixels wider than its
+                     card. -->
                 <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Last sign in">
-                  <RelativeTime v-if="u.lastLoginAt" :value="u.lastLoginAt" />
+                  <RelativeTime v-if="u.lastLoginAt" :value="u.lastLoginAt" absolute-from="xl" />
                   <span v-else class="text-muted">Never</span>
                 </td>
                 <td v-if="canEdit" role="cell" class="cell-actions hidden text-right md:table-cell">
