@@ -9,6 +9,7 @@ import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS,
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
 import AppIcon from '@/components/AppIcon.vue'
+import ClientAddress from '@/components/ClientAddress.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
@@ -278,14 +279,15 @@ onMounted(() => void loadUsers())
                        sits under the actor, as Category sits under the
                        observation name. w-0 min-w-full keeps it out of the
                        column's sizing: it fills the width the names give the
-                       column, and an IPv6 address breaks anywhere rather than
-                       widening it, which would push Records' ID chips onto a
-                       second line. -->
+                       column, and an IPv6 address wraps rather than widening
+                       it, which would push Records' ID chips onto a second
+                       line. It wraps after a colon, between groups, and
+                       inside a group only if one group cannot fit. -->
                   <span
                     v-if="e.clientIp"
-                    class="text-muted hidden w-0 min-w-full font-mono text-xs break-all md:block xl:hidden"
+                    class="text-muted hidden w-0 min-w-full font-mono text-xs wrap-anywhere md:block xl:hidden"
                     data-client-line
-                    ><span class="sr-only">Client </span>{{ e.clientIp }}</span
+                    ><span class="sr-only">Client </span><ClientAddress :value="e.clientIp" /></span
                   >
                 </td>
                 <td role="cell" class="whitespace-nowrap" data-label="Action">
@@ -311,8 +313,10 @@ onMounted(() => void loadUsers())
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
                 </td>
-                <td role="cell" class="hidden font-mono text-xs xl:table-cell" data-client>{{ e.clientIp }}</td>
-                <td role="cell" class="hidden font-mono text-xs xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
+                <!-- An IPv6 address may wrap after a colon here too, so it
+                     does not widen Client and squeeze Records and Request. -->
+                <td role="cell" class="hidden font-mono text-xs xl:table-cell" data-client><ClientAddress v-if="e.clientIp" :value="e.clientIp" /></td>
+                <td role="cell" class="hidden font-mono text-xs whitespace-nowrap xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
               </tr>
             </tbody>
           </table>

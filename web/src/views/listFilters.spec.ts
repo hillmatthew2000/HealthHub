@@ -155,7 +155,8 @@ describe('applying filters from the keyboard', () => {
     // laptops, and gone again from xl where the Client column shows. It
     // takes the column's width without setting it, so a long address does
     // not squeeze Records.
-    expect(line.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'md:block', 'xl:hidden', 'text-muted', 'text-xs', 'break-all', 'w-0', 'min-w-full']))
+    expect(line.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'md:block', 'xl:hidden', 'text-muted', 'text-xs', 'wrap-anywhere', 'w-0', 'min-w-full']))
+    expect(line.className).not.toContain('break-all')
     expect(line.textContent).toBe('Client 2001:db8:85a3::8a2e:370:7334')
     expect(line.querySelector('.sr-only')!.textContent).toBe('Client ')
     // It follows the name, inside the same cell, not inside the filter button.
@@ -166,6 +167,29 @@ describe('applying filters from the keyboard', () => {
     expect(actorCell(rows[1]!).querySelector('[data-client-line]')!.textContent).toBe('Client 192.0.2.10')
     // No address, no line.
     expect(actorCell(rows[2]!).querySelector('[data-client-line]')).toBeNull()
+  })
+
+  it('lets an IPv6 client address wrap only after a colon, under the actor and in the Client column', async () => {
+    vi.spyOn(api.users, 'list').mockResolvedValue(pageOf<UserInfo>([admin]))
+    vi.spyOn(api.audit, 'list').mockResolvedValue(
+      pageOf([
+        { id: 1, occurredAt: '2026-11-30T10:00:00Z', actorId: admin.id, action: 'read', resourceType: 'patient', resourceIds: [ID], clientIp: '2001:0db8:85a3::8a2e:0370:7334', requestId: 'req-abc123' },
+        { id: 2, occurredAt: '2026-11-30T09:00:00Z', actorId: admin.id, action: 'read', resourceType: 'patient', resourceIds: [ID], clientIp: '192.0.2.10', requestId: 'req-2' },
+      ]),
+    )
+    mounted = await openInLayout('/audit', { audit: AuditView })
+    const rows = [...mounted.el.querySelectorAll('tbody tr')]
+    for (const el of [rows[0]!.querySelector('[data-client-line]')!, rows[0]!.querySelector('[data-client]')!]) {
+      // A break opportunity after each run of colons, never between the two
+      // colons of "::", and no text added, so it copies as one address.
+      const html = el.innerHTML.replace(/<!--.*?-->/g, '').replace(/<span class="sr-only">Client <\/span>/, '')
+      expect(html).toBe('2001:<wbr>0db8:<wbr>85a3::<wbr>8a2e:<wbr>0370:<wbr>7334')
+      expect(el.textContent).toContain('2001:0db8:85a3::8a2e:0370:7334')
+    }
+    // An IPv4 address has no colon to break at.
+    expect(rows[1]!.querySelector('[data-client]')!.querySelector('wbr')).toBeNull()
+    // The short request ID does not wrap at its hyphen.
+    expect(rows[0]!.querySelector('[title="req-abc123"]')!.className.split(/\s+/)).toContain('whitespace-nowrap')
   })
 
   it('keeps focus on the pager when the users list changes page', async () => {

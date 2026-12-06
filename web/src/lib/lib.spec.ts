@@ -18,6 +18,7 @@ import { emailProblem, fieldError, isIsoDate, passwordProblem, sameEmail } from 
 import { changeEmailRequest, emptyChangeEmailForm, validateChangeEmailForm } from './emailForm'
 import { describeGivenFamily, givenFamilySearch, matchesGivenNames } from './patientSearch'
 import {
+  addressParts,
   dateTimeParts,
   formatDateTime,
   formatRange,
@@ -392,6 +393,15 @@ describe('change email form', () => {
       currentPassword: 'correct horse battery',
       newEmail: 'Nora.New@Example.org',
     })
+  })
+})
+
+describe('addressParts', () => {
+  it('splits an address after each run of colons', () => {
+    expect(addressParts('2001:db8:85a3::8a2e:370:7334')).toEqual(['2001:', 'db8:', '85a3::', '8a2e:', '370:', '7334'])
+    expect(addressParts('::1')).toEqual(['::', '1'])
+    expect(addressParts('::ffff:192.0.2.1')).toEqual(['::', 'ffff:', '192.0.2.1'])
+    expect(addressParts('192.0.2.10')).toEqual(['192.0.2.10'])
   })
 })
 

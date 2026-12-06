@@ -229,6 +229,15 @@ export function shortId(id: string | undefined): string {
   return id ? id.slice(0, 8) : ''
 }
 
+/**
+ * An IP address split after each run of colons, such as "2001:", "db8:",
+ * "85a3::" and "1", for a line that may only wrap between groups. An IPv4
+ * address has no colons and stays whole.
+ */
+export function addressParts(ip: string): string[] {
+  return ip.split(/(?<=:)(?!:)/)
+}
+
 export function titleCase(s: string): string {
   return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
 }
