@@ -501,4 +501,11 @@ describe('ConfirmDialog', () => {
     expect(mounted.el.textContent).toContain('Deleting...')
     expect(mounted.el.textContent).not.toContain('Working...')
   })
+
+  it('lays out a danger dialog like the session warning: icon above the title on phones, beside it from sm', async () => {
+    mounted = await mount(ConfirmDialog, { open: false, title: 'Delete patient?', danger: true })
+    const body = mounted.el.querySelector('[data-dialog-body]')!
+    expect(body.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
+    expect(body.querySelector('h2')!.textContent).toBe('Delete patient?')
+  })
 })

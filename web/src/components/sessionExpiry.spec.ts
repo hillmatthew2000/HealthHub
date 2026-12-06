@@ -96,6 +96,14 @@ describe('session expiry warning', () => {
     expect(dialog().textContent).toContain('1:54')
   })
 
+  it('puts the icon above the title on phones, so the title keeps the full width, and beside it from sm', async () => {
+    await advance(61_000)
+    const body = dialog().querySelector('[data-dialog-body]')!
+    expect(body.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
+    expect(body.firstElementChild!.getAttribute('aria-hidden')).toBe('true')
+    expect(body.querySelector('h2')!.textContent).toBe('Your session is about to end')
+  })
+
   it('stays signed in with a refresh, then closes', async () => {
     const refresh = vi.spyOn(api.auth, 'refresh').mockResolvedValue(session('t2', 60 * 60_000))
     await advance(61_000)
