@@ -9,7 +9,7 @@ import {
   observationPatientId,
   observationValue,
   shortId,
-  titleCase,
+  sentenceCase,
 } from '@/lib/format'
 import ObservationComponents from './ObservationComponents.vue'
 import ReferenceRanges from './ReferenceRanges.vue'
@@ -74,7 +74,7 @@ const SHOWN = new Set([
 const otherElements = computed(() =>
   Object.keys(o.value)
     .filter((k) => !SHOWN.has(k) && o.value[k] !== undefined && o.value[k] !== null)
-    .map((k) => titleCase(k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())),
+    .map((k) => sentenceCase(k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase())),
 )
 </script>
 

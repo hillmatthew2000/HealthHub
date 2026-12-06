@@ -136,7 +136,7 @@ function onCancel(e: Event): void {
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="signOut">Sign out</button>
       <button type="button" class="btn btn-primary" :disabled="busy" autofocus @click="stay">
         <Spinner v-if="busy" />
-        {{ busy ? 'Working...' : 'Stay signed in' }}
+        {{ busy ? 'Renewing session...' : 'Stay signed in' }}
       </button>
     </div>
   </dialog>

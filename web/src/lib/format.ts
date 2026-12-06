@@ -238,8 +238,21 @@ export function addressParts(ip: string): string[] {
   return ip.split(/(?<=:)(?!:)/)
 }
 
-export function titleCase(s: string): string {
-  return s.replace(/(^|[-\s])(\w)/g, (_m, sep: string, ch: string) => (sep === '-' ? ' ' : sep) + ch.toUpperCase())
+// Codes that read as acronyms, kept upper case in labels.
+const ACRONYMS: Record<string, string> = { sms: 'SMS', url: 'URL' }
+
+/**
+ * A code such as "entered-in-error" as a sentence case label, "Entered in
+ * error", the way the app writes every other label. Known acronyms such as
+ * "sms" stay upper case.
+ */
+export function sentenceCase(s: string): string {
+  const text = s
+    .split(/[-\s]+/)
+    .filter(Boolean)
+    .map((w) => ACRONYMS[w.toLowerCase()] ?? w)
+    .join(' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /**
@@ -248,7 +261,7 @@ export function titleCase(s: string): string {
  * American spelling.
  */
 export function observationStatusLabel(status: string): string {
-  return status === 'cancelled' ? 'Canceled' : titleCase(status)
+  return status === 'cancelled' ? 'Canceled' : sentenceCase(status)
 }
 
 const relativeFmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })

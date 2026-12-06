@@ -224,6 +224,8 @@ describe('required fields and saving', () => {
     const save = el.querySelector<HTMLButtonElement>('form button[type="submit"]')!
     expect(save.disabled).toBe(true)
     expect(save.querySelector('svg.animate-spin')).not.toBeNull()
+    // Creating, as Create user says, not Saving.
+    expect(save.textContent!.trim()).toBe('Creating...')
     expect(cancel.getAttribute('aria-disabled')).toBe('true')
     expect(cancel.getAttribute('tabindex')).toBe('-1')
   })

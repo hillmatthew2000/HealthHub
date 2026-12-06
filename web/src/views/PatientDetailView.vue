@@ -5,7 +5,7 @@ import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatName, isPastEnd, patientName, titleCase } from '@/lib/format'
+import { age, formatDate, formatName, isPastEnd, patientName, sentenceCase } from '@/lib/format'
 import { usePrint } from '@/lib/print'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
@@ -196,7 +196,7 @@ function onTabKey(e: KeyboardEvent): void {
           <div class="mb-1.5 flex flex-wrap items-center gap-2">
             <StatusBadge :tone="patient.active ? 'success' : 'neutral'" dot>{{ patient.active ? 'Active' : 'Inactive' }}</StatusBadge>
             <span class="text-muted text-sm">
-              {{ titleCase(patient.gender) }}<template v-if="age(patient.birthDate) !== undefined"> · {{ age(patient.birthDate) }} years</template>
+              {{ sentenceCase(patient.gender) }}<template v-if="age(patient.birthDate) !== undefined"> · {{ age(patient.birthDate) }} years</template>
             </span>
           </div>
         </template>
@@ -272,12 +272,12 @@ function onTabKey(e: KeyboardEvent): void {
           <div class="card-body space-y-6">
             <dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <div v-for="(n, i) in patient.name" :key="i">
-                <dt class="term">{{ n.use ? `${titleCase(n.use)} name` : 'Name' }}</dt>
+                <dt class="term">{{ n.use ? `${sentenceCase(n.use)} name` : 'Name' }}</dt>
                 <dd class="mt-1">{{ formatName(n) }}</dd>
               </div>
               <div>
                 <dt class="term">Gender</dt>
-                <dd class="mt-1">{{ titleCase(patient.gender) }}</dd>
+                <dd class="mt-1">{{ sentenceCase(patient.gender) }}</dd>
               </div>
               <div>
                 <dt class="term">Birth date</dt>
@@ -292,7 +292,7 @@ function onTabKey(e: KeyboardEvent): void {
               <h3 class="mb-3 text-sm font-semibold">Contact</h3>
               <ul v-if="patient.telecom?.length" class="space-y-2 text-sm">
                 <li v-for="(t, i) in patient.telecom" :key="i" class="flex flex-wrap items-center gap-2">
-                  <StatusBadge>{{ titleCase(t.system) }}</StatusBadge>
+                  <StatusBadge>{{ sentenceCase(t.system) }}</StatusBadge>
                   <span class="break-all">{{ t.value }}</span>
                   <span v-if="t.use" class="text-muted">({{ t.use }})</span>
                 </li>

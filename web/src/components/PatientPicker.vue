@@ -215,7 +215,7 @@ const items = computed<Item[]>(() => [
 
 const status = computed(() => {
   if (searching.value && searched.value) return `Searching all patients with ${describe(searched.value)}.`
-  if (searchError.value) return 'The search failed. Try again.'
+  if (searchError.value) return 'The search failed. Check your connection and try again.'
   if (!open.value) return ''
   const n = matches.value.length
   return n === 0 ? 'No matching patients.' : `${n} ${n === 1 ? 'patient' : 'patients'} found.`

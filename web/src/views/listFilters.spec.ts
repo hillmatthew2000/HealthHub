@@ -73,6 +73,8 @@ describe('applying filters from the keyboard', () => {
     mounted = await openInLayout('/patients?gender=female', { patients: PatientsView })
     list.mockResolvedValue(pageOf([jane, { ...jane, id: 'x2' }]))
     const clear = byText<HTMLButtonElement>(mounted.el, 'form button', 'Clear')!
+    // Clear search, as the empty state's button says.
+    expect(clear.textContent!.trim()).toBe('Clear search')
     clear.focus()
     clear.click()
     await wait(250)

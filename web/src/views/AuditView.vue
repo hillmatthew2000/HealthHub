@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { AuditEvent, AuditQuery, AuditResourceType, Page, UserInfo } from '@/api/types'
 import { AUDIT_RESOURCE_TYPES } from '@/api/types'
-import { isPastEnd, shortId, titleCase, userName } from '@/lib/format'
+import { isPastEnd, shortId, sentenceCase, userName } from '@/lib/format'
 import { compactQuery, focusFirstVisible, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import { focusFirstInvalid } from '@/lib/formErrors'
 import { isIsoDate, isUuid } from '@/lib/validation'
@@ -193,7 +193,7 @@ onMounted(() => void loadUsers())
           <label for="a-type" class="label">Resource type</label>
           <select id="a-type" v-model="filters.resourceType" class="input">
             <option value="">Any</option>
-            <option v-for="t in AUDIT_RESOURCE_TYPES" :key="t" :value="t">{{ titleCase(t) }}</option>
+            <option v-for="t in AUDIT_RESOURCE_TYPES" :key="t" :value="t">{{ sentenceCase(t) }}</option>
           </select>
         </div>
         <div>
@@ -292,7 +292,7 @@ onMounted(() => void loadUsers())
                 </td>
                 <td role="cell" class="whitespace-nowrap" data-label="Action">
                   <span>
-                    <StatusBadge :tone="actionTones[e.action] ?? 'neutral'">{{ titleCase(e.action) }}</StatusBadge>
+                    <StatusBadge :tone="actionTones[e.action] ?? 'neutral'">{{ sentenceCase(e.action) }}</StatusBadge>
                     <span class="text-muted ml-2">{{ e.resourceType }}</span>
                   </span>
                 </td>
@@ -323,7 +323,7 @@ onMounted(() => void loadUsers())
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['audit event', 'audit events']" :filtered="hasFilters" @go="goToPage" />
         <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
-          <template v-if="hasFilters">No events match these filters. Try a wider date range.</template>
+          <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
           <template v-else>Events appear here as staff use HealthHub.</template>
           <template v-if="hasFilters" #actions>
             <button type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
