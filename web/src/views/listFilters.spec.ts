@@ -122,6 +122,22 @@ describe('applying filters from the keyboard', () => {
     expect(mounted.router.currentRoute.value.query.actor).toBe(actor)
   })
 
+  it('shows the audit Client and Request columns only from xl, so Records keeps room for its ID chips on tablets', async () => {
+    vi.spyOn(api.users, 'list').mockResolvedValue(pageOf<UserInfo>([admin]))
+    vi.spyOn(api.audit, 'list').mockResolvedValue(
+      pageOf([{ id: 1, occurredAt: '2026-11-30T10:00:00Z', actorId: admin.id, action: 'list', resourceType: 'patient', resourceIds: [ID, ID, ID], clientIp: '192.0.2.10', requestId: 'req-1' }]),
+    )
+    mounted = await openInLayout('/audit', { audit: AuditView })
+    const table = mounted.el.querySelector('table')!
+    for (const name of ['Client', 'Request']) {
+      const th = [...table.querySelectorAll('th')].find((t) => t.textContent!.trim() === name)!
+      const cls = th.className.split(/\s+/)
+      expect(cls, name).toEqual(expect.arrayContaining(['hidden', 'xl:table-cell']))
+      expect(cls, name).not.toContain('lg:table-cell')
+    }
+    expect(table.querySelector('[data-client]')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'xl:table-cell']))
+  })
+
   it('keeps focus on the pager when the users list changes page', async () => {
     const twenty = Array.from({ length: 20 }, (_, i) => ({ ...admin, id: `u${i}` }))
     vi.spyOn(api.users, 'list').mockImplementation(async (q) => pageOf(q?.page === 2 ? twenty.slice(0, 5) : twenty, 25, q?.page ?? 1))

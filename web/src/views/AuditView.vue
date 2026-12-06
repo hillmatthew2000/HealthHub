@@ -242,6 +242,9 @@ onMounted(() => void loadUsers())
     <div class="table-card" data-results>
       <ProblemAlert v-if="error && !page" panel :error="error" :retry="load" />
       <template v-else>
+        <!-- Client and Request show from xl. With Client from lg, Records
+             had 168 pixels at 1024, so a list event's three ID chips stacked
+             and the row grew to 105 pixels. -->
         <div v-if="page?.data.length !== 0" class="table-scroll">
           <table role="table" :class="['table-base table-stack', { 'table-loading': loading && page }]" :aria-busy="loading">
             <caption class="sr-only">Audit events</caption>
@@ -251,12 +254,12 @@ onMounted(() => void loadUsers())
                 <th role="columnheader" scope="col">Actor</th>
                 <th role="columnheader" scope="col">Action</th>
                 <th role="columnheader" scope="col">Records</th>
-                <th role="columnheader" scope="col" class="hidden lg:table-cell">Client</th>
+                <th role="columnheader" scope="col" class="hidden xl:table-cell">Client</th>
                 <th role="columnheader" scope="col" class="hidden xl:table-cell">Request</th>
               </tr>
             </thead>
             <tbody role="rowgroup">
-              <TableSkeleton v-if="loading && !page" :rows="8" :cols="['', '', '', '', 'hidden lg:table-cell', 'hidden xl:table-cell']" />
+              <TableSkeleton v-if="loading && !page" :rows="8" :cols="['', '', '', '', 'hidden xl:table-cell', 'hidden xl:table-cell']" />
               <tr v-for="e in page?.data ?? []" :key="e.id" role="row" class="row-hover">
                 <td role="cell" class="cell-primary whitespace-nowrap tabular-nums"><RelativeTime :value="e.occurredAt" show-absolute /></td>
                 <td role="cell" data-label="Actor">
@@ -294,7 +297,7 @@ onMounted(() => void loadUsers())
                     <span v-if="e.resourceIds.length > 3" class="text-muted text-xs">+{{ e.resourceIds.length - 3 }} more</span>
                   </span>
                 </td>
-                <td role="cell" class="hidden font-mono text-xs lg:table-cell">{{ e.clientIp }}</td>
+                <td role="cell" class="hidden font-mono text-xs xl:table-cell" data-client>{{ e.clientIp }}</td>
                 <td role="cell" class="hidden font-mono text-xs xl:table-cell" :title="e.requestId">{{ shortId(e.requestId) }}</td>
               </tr>
             </tbody>
