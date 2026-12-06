@@ -85,6 +85,32 @@ describe('PatientPicker', () => {
     expect(selected.map((o) => o.textContent)).toEqual([expect.stringContaining('John Smith')])
   })
 
+  it('wraps a long name in its option rather than cutting it off, and keeps keyboard picking', async () => {
+    const LONG = '44444444-4444-4444-8444-444444444444'
+    const props = reactive({
+      modelValue: '',
+      patients: [...patients, patient(LONG, 'Maximiliana Alexandra', 'Featherstonehaugh-Placeholder', '1987-04-19')],
+      'onUpdate:modelValue': vi.fn((id: string) => (props.modelValue = id)),
+    })
+    mounted = await mount(PatientPicker, props)
+    const input = mounted.el.querySelector<HTMLInputElement>('input[role="combobox"]')!
+    await type(input, 'maxi')
+    const option = mounted.el.querySelector<HTMLElement>('[role="option"]')!
+    const [name, detail] = [...option.querySelectorAll<HTMLElement>('span.block')]
+    expect(name!.textContent).toBe('Maximiliana Alexandra Featherstonehaugh-Placeholder')
+    for (const line of [name!, detail!]) {
+      expect(line.className).toContain('break-words')
+      expect(line.className).not.toContain('truncate')
+    }
+    // The highlighted option keeps its fill, and its outline in forced colors.
+    expect(input.getAttribute('aria-activedescendant')).toBe(option.id)
+    expect(option.className).toContain('bg-brand-50')
+    expect(option.className).toContain('forced-colors:outline-2')
+    key(input, 'Enter')
+    await flush()
+    expect(props['onUpdate:modelValue']).toHaveBeenCalledWith(LONG)
+  })
+
   it('puts the choice back on Escape after an abandoned edit', async () => {
     const { input } = await setup(ID2)
     await type(input, 'zzz')
