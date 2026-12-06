@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { api } from '@/api'
 import type { Observation, Patient } from '@/api/types'
+import { formatDateTime } from '@/lib/format'
 import { byText, flush, mount, type Mounted } from '@/test/mount'
 import ObservationSummary from './ObservationSummary.vue'
+import DateTimeStack from './DateTimeStack.vue'
 import ObservationTable from './ObservationTable.vue'
 import PatientPicker from './PatientPicker.vue'
 import RelativeTime from './RelativeTime.vue'
@@ -399,15 +401,21 @@ describe('ObservationTable', () => {
     expect(subline.querySelector('[data-category]')!.className).toContain('xl:hidden')
   })
 
-  it('lets the time and the Abnormal badge wrap rather than widen the table', async () => {
+  it('shows the time as a muted line under the date, and lets the Abnormal badge wrap rather than widen the table', async () => {
     mounted = await mount(ObservationTable, { observations: [observation] })
     const effective = mounted.el.querySelector('td[data-label="Effective"]')!
     expect(effective.className).not.toContain('whitespace-nowrap')
     const time = effective.querySelector('time')!
     expect(time.getAttribute('datetime')).toBe(observation.effectiveDateTime)
-    const parts = [...time.querySelectorAll('span')]
-    expect(parts).toHaveLength(2)
-    expect(parts.every((p) => p.classList.contains('whitespace-nowrap'))).toBe(true)
+    // Screen readers and the phone card read one date and time.
+    expect(time.textContent).toBe(formatDateTime(observation.effectiveDateTime))
+    const date = time.querySelector('[data-date]')!
+    const clock = time.querySelector('[data-time]')!
+    for (const part of [date, clock]) expect(part.className.split(/\s+/)).toEqual(expect.arrayContaining(['whitespace-nowrap', 'md:block']))
+    expect(clock.className.split(/\s+/)).toEqual(expect.arrayContaining(['md:text-xs', 'md:text-slate-500', 'md:dark:text-slate-400']))
+    // The comma between them is heard but not seen once they stack.
+    expect(date.nextElementSibling!.textContent).toBe(', ')
+    expect(date.nextElementSibling!.className).toBe('md:sr-only')
     const value = mounted.el.querySelector('td[data-label="Value"]')!
     expect(value.className).not.toContain('whitespace-nowrap')
     expect(value.querySelector('.flex-wrap')!.textContent).toContain('Abnormal')
@@ -417,6 +425,17 @@ describe('ObservationTable', () => {
     const uncoded = { ...observation, code: { text: 'Pain score' } }
     mounted = await mount(ObservationTable, { observations: [uncoded] })
     expect(mounted.el.querySelector('[data-subline]')!.textContent!.trim()).toBe('Vital Signs')
+  })
+})
+
+describe('DateTimeStack', () => {
+  it('leaves an unreadable value as recorded and a missing one empty', async () => {
+    mounted = await mount(DateTimeStack, { value: 'sometime' })
+    expect(mounted.el.querySelector('time')).toBeNull()
+    expect(mounted.el.textContent).toBe('sometime')
+    mounted.unmount()
+    mounted = await mount(DateTimeStack, { value: undefined })
+    expect(mounted.el.textContent).toBe('')
   })
 })
 

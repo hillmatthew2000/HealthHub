@@ -396,11 +396,13 @@ describe('change email form', () => {
 })
 
 describe('dateTimeParts', () => {
-  it('splits a date and time so a narrow cell wraps between them', () => {
+  it('splits a date and time so a cell can show the time under the date', () => {
     const value = '2026-11-30T10:00:00Z'
     const parts = dateTimeParts(value)!
-    expect(parts.date.endsWith(',')).toBe(true)
-    expect(`${parts.date} ${parts.time}`).toBe(formatDateTime(value))
+    // The date stands alone on its line, so it carries no trailing comma...
+    expect(parts.date.endsWith(',')).toBe(false)
+    // ...and the two joined with a comma read as the full date and time.
+    expect(`${parts.date}, ${parts.time}`).toBe(formatDateTime(value))
   })
 
   it('returns nothing for missing and unreadable values', () => {
