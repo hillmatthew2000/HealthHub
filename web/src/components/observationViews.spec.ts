@@ -341,6 +341,17 @@ describe('ObservationSummary', () => {
     expect(ids.map((i) => i.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Copy patient ID', 'Copy observation ID'])
   })
 
+  it('shows when the record was made as it shows the last update: how long ago, then the date and time', async () => {
+    mounted = await mount(ObservationSummary, { observation, patientName: 'Jane Doe', canOpenPatient: true })
+    const card = mounted.el.querySelector('#obs-record-title')!.closest('section')!
+    const value = (term: string) => [...card.querySelectorAll('dt')].find((d) => d.textContent!.trim() === term)!.nextElementSibling!
+    for (const term of ['Recorded', 'Last updated']) {
+      const time = value(term).querySelector('time')!
+      expect(time.getAttribute('datetime'), term).toBe(observation.createdAt)
+      expect(time.lastElementChild!.className, term).toContain('text-muted block text-xs')
+    }
+  })
+
   it('does not link to the patient for viewers who cannot open it', async () => {
     mounted = await mount(ObservationSummary, { observation, canOpenPatient: false })
     expect(mounted.el.querySelector(`a[href="/patients/${ID1}"]`)).toBeNull()

@@ -205,7 +205,7 @@ const otherElements = computed(() =>
           </div>
           <div>
             <dt class="term">Recorded</dt>
-            <dd class="mt-1">{{ formatDateTime(o.createdAt) }}</dd>
+            <dd class="mt-1"><RelativeTime :value="o.createdAt" show-absolute /></dd>
           </div>
           <div>
             <dt class="term">Last updated</dt>
