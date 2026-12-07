@@ -79,6 +79,10 @@ describe('required field legend', () => {
       // Before every field in the form.
       const first = el.querySelector('form input, form select, form textarea')!
       expect(legend.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING, path).toBeTruthy()
+      // A gap stays between it and the first card. space-y sets its margin
+      // with no specificity, so a negative margin here won outright and
+      // pulled the card up over the legend.
+      expect(legend.className.split(/\s+/).filter((c) => /^-m[by]?-/.test(c)), path).toEqual([])
       // No longer repeated in the page header.
       expect(el.querySelector('header')!.textContent, path).not.toContain('Fields marked')
       const star = legend.querySelector('span')!

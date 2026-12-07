@@ -269,7 +269,7 @@ const backLabel = computed(() => {
 
     <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
-      <RequiredLegend v-if="!readOnly" class="-mb-2" />
+      <RequiredLegend v-if="!readOnly" class="mb-4" />
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
         <FormSection title="What was observed" description="A code, a description, or both.">

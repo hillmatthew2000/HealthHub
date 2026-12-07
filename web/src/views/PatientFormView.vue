@@ -130,7 +130,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 
     <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" :title="isEdit ? 'Could not save the patient' : 'Could not create the patient'" />
-      <RequiredLegend class="-mb-2" />
+      <RequiredLegend class="mb-4" />
 
       <FormSection title="Name" description="The name staff use to find and address the patient.">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
