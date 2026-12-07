@@ -278,8 +278,8 @@ onBeforeUnmount(health.stop)
               <div class="skeleton h-5 w-24" />
             </li>
           </ul>
-          <EmptyState v-else-if="recent.length === 0" title="No observations yet" icon="beaker">
-            Results recorded for patients appear here.
+          <EmptyState v-else-if="recent.length === 0" title="No observations yet" icon="beaker" illustrated>
+            Results recorded for patients appear here.<template v-if="auth.can('observations', 'create')"> Record the first one to get started.</template>
             <template v-if="auth.can('observations', 'create')" #actions>
               <RouterLink to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New observation</RouterLink>
             </template>

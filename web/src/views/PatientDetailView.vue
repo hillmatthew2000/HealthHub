@@ -429,8 +429,8 @@ function onTabKey(e: KeyboardEvent): void {
           <template v-else>
             <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
             <ListPastEnd v-if="obs && obsPastEnd" :page="obs" :noun="['observation', 'observations']" @go="goToObservationsPage" />
-            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
-              Results recorded for {{ patientName(patient) }} appear here.
+            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker" illustrated>
+              Results recorded for {{ patientName(patient) }} appear here.<template v-if="auth.can('observations', 'create')"> Record the first one to get started.</template>
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
                   <AppIcon name="plus" class="size-4" /> New observation

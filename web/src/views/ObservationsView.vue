@@ -219,9 +219,16 @@ watch(
       <template v-else>
         <ObservationTable v-if="page?.data.length !== 0" :observations="page?.data ?? []" :loading="loading" show-patient :patient-name="patientNames.nameOf" />
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['observation', 'observations']" :filtered="hasFilters" @go="goToPage" />
-        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching observations' : 'No observations yet'" icon="beaker">
+        <EmptyState
+          v-else-if="page && page.data.length === 0"
+          :title="hasFilters ? 'No matching observations' : 'No observations yet'"
+          :icon="hasFilters ? 'search' : 'beaker'"
+          :illustrated="!hasFilters"
+        >
           <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
-          <template v-else>Results recorded for patients appear here.</template>
+          <template v-else>
+            Results recorded for patients appear here.<template v-if="auth.can('observations', 'create')"> Record the first one to get started.</template>
+          </template>
           <template v-if="hasFilters || auth.can('observations', 'create')" #actions>
             <button v-if="hasFilters" type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
             <RouterLink v-else to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New observation</RouterLink>

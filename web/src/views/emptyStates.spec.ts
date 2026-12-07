@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api'
 import type { Observation, Patient, UserInfo } from '@/api/types'
 import { resetHealth } from '@/lib/health'
-import { openInLayout, pageOf, settle, wait } from '@/test/layout'
+import { useAuthStore } from '@/stores/auth'
+import { admin, openInLayout, pageOf, settle, wait } from '@/test/layout'
 import { byText, flush, type Mounted } from '@/test/mount'
 import AuditView from './AuditView.vue'
 import ObservationsView from './ObservationsView.vue'
@@ -11,6 +12,9 @@ import PatientsView from './PatientsView.vue'
 import UsersView from './UsersView.vue'
 
 let mounted: Mounted | undefined
+
+// The search icon's path, as AppIcon draws it.
+const searchIcon = 'm21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z'
 
 beforeEach(() => {
   vi.spyOn(api.health, 'ready').mockResolvedValue({ ok: true, status: 'ready' })
@@ -86,5 +90,74 @@ describe('patient record Observations tab', () => {
     expect(panel.textContent).toContain('No observations yet')
     expect(panel.textContent).toContain('Results recorded for Jane Doe appear here.')
     expect(byText(panel, 'a', 'New observation')).toBeTruthy()
+  })
+})
+
+describe('first run and no match', () => {
+  const nurse: UserInfo = { ...admin, id: 'n1', roles: ['nurse'] }
+
+  it('draws a blank record for a list with nothing in it yet, and says what to do next', async () => {
+    vi.spyOn(api.patients, 'list').mockResolvedValue(pageOf<Patient>([]))
+    vi.spyOn(api.observations, 'list').mockResolvedValue(pageOf<Observation>([]))
+    vi.spyOn(api.users, 'list').mockResolvedValue(pageOf<UserInfo>([]))
+    vi.spyOn(api.audit, 'list').mockResolvedValue(pageOf([]))
+    const pages = [
+      ['/patients', PatientsView, 'Patient records appear here once they are created. Create the first one to get started.', 'New patient'],
+      ['/observations', ObservationsView, 'Results recorded for patients appear here. Record the first one to get started.', 'New observation'],
+      ['/users', UsersView, 'Staff accounts appear here once they are created. Create one for each person who needs to sign in.', 'New user'],
+      ['/audit', AuditView, 'Sign ins, record views and changes appear here as staff use HealthHub.', undefined],
+    ] as const
+    for (const [path, page, text, action] of pages) {
+      mounted = await openInLayout(path, { [path.slice(1)]: page })
+      const card = mounted.el.querySelector('.table-card')!
+      const art = card.querySelector('[data-illustration]')!
+      expect(art, path).not.toBeNull()
+      expect(art.getAttribute('aria-hidden'), path).toBe('true')
+      expect(card.textContent!.replace(/\s+/g, ' '), path).toContain(text)
+      if (action) expect(byText(card, 'a.btn-primary', action), path).toBeTruthy()
+      else expect(card.querySelector('.btn-primary'), path).toBeNull()
+      mounted.unmount()
+      mounted = undefined
+    }
+  })
+
+  it('keeps the plain search icon, without the drawing, when a search or filter matched nothing', async () => {
+    vi.spyOn(api.patients, 'list').mockResolvedValue(pageOf<Patient>([]))
+    vi.spyOn(api.observations, 'list').mockResolvedValue(pageOf<Observation>([]))
+    vi.spyOn(api.audit, 'list').mockResolvedValue(pageOf([]))
+    for (const [path, page] of [
+      ['/patients?q=Nobody', PatientsView],
+      ['/observations?status=final', ObservationsView],
+      ['/audit?resourceType=user', AuditView],
+    ] as const) {
+      mounted = await openInLayout(path, { [path.slice(1, path.indexOf('?'))]: page })
+      const card = mounted.el.querySelector('.table-card')!
+      expect(card.textContent, path).toContain('No matching')
+      expect(card.querySelector('[data-illustration]'), path).toBeNull()
+      expect(card.querySelector('svg path')!.getAttribute('d'), path).toBe(searchIcon)
+      mounted.unmount()
+      mounted = undefined
+    }
+  })
+
+  it('offers no next step to a role that cannot take it', async () => {
+    vi.spyOn(api.observations, 'list').mockResolvedValue(pageOf<Observation>([]))
+    mounted = await openInLayout('/observations', { observations: ObservationsView })
+    useAuthStore().applySession({ token: 't', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: nurse })
+    await flush()
+    const card = mounted.el.querySelector('.table-card')!
+    expect(card.textContent).toContain('Results recorded for patients appear here.')
+    expect(card.textContent).not.toContain('Record the first one')
+    expect(card.querySelector('a.btn-primary')).toBeNull()
+  })
+
+  it('draws the same blank record on the patient record Observations tab', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(pageOf<Observation>([]))
+    mounted = await openInLayout(`/patients/${ID}?tab=observations`, { 'patients/:id': PatientDetailView })
+    await settle()
+    const panel = mounted.el.querySelector('#panel-observations')!
+    expect(panel.querySelector('[data-illustration]')).not.toBeNull()
+    expect(panel.textContent!.replace(/\s+/g, ' ')).toContain('Results recorded for Jane Doe appear here. Record the first one to get started.')
   })
 })

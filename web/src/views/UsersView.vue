@@ -129,8 +129,8 @@ watch(() => route.query, () => void load(), { immediate: true })
           </table>
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['user', 'users']" @go="goToPage" />
-        <EmptyState v-else-if="page && page.data.length === 0" title="No users yet" icon="users">
-          Staff accounts appear here once they are created.
+        <EmptyState v-else-if="page && page.data.length === 0" title="No users yet" icon="users" illustrated>
+          Staff accounts appear here once they are created.<template v-if="auth.can('users', 'create')"> Create one for each person who needs to sign in.</template>
           <template v-if="auth.can('users', 'create')" #actions>
             <RouterLink to="/users/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New user</RouterLink>
           </template>

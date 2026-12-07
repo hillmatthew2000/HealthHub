@@ -322,9 +322,14 @@ onMounted(() => void loadUsers())
           </table>
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['audit event', 'audit events']" :filtered="hasFilters" @go="goToPage" />
-        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching audit events' : 'No audit events yet'" icon="shield">
+        <EmptyState
+          v-else-if="page && page.data.length === 0"
+          :title="hasFilters ? 'No matching audit events' : 'No audit events yet'"
+          :icon="hasFilters ? 'search' : 'shield'"
+          :illustrated="!hasFilters"
+        >
           <template v-if="hasFilters">Try widening the date range or removing a filter.</template>
-          <template v-else>Events appear here as staff use HealthHub.</template>
+          <template v-else>Sign ins, record views and changes appear here as staff use HealthHub.</template>
           <template v-if="hasFilters" #actions>
             <button type="button" class="btn btn-secondary" @click="clear">Clear filters</button>
           </template>
