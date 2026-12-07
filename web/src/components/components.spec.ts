@@ -83,20 +83,33 @@ describe('ProblemAlert', () => {
 })
 
 describe('FormField', () => {
-  it('links the hint, then the error, to the control', async () => {
+  it('describes the control by the hint, or by the error that replaces it', async () => {
     const props = reactive<{ label: string; hint: string; error?: string; required: boolean }>({ label: 'Email', hint: 'Work address.', required: true })
     mounted = await mount(FormField, props, { default: ({ attrs }: { attrs: Record<string, unknown> }) => h('input', attrs) })
     const input = mounted.el.querySelector('input')!
     expect(input.getAttribute('aria-invalid')).toBeNull()
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Work address.')
 
+    // The hint is not rendered while the error shows, so only the error's
+    // ID is referenced: every ID in aria-describedby must exist.
     props.error = 'is required'
     await flush()
     expect(input.getAttribute('aria-invalid')).toBe('true')
     const describedBy = input.getAttribute('aria-describedby')!.split(' ')
-    expect(describedBy).toHaveLength(2)
-    expect(document.getElementById(describedBy[1]!)?.textContent?.trim()).toBe('Email is required')
+    expect(describedBy).toHaveLength(1)
+    expect(document.getElementById(describedBy[0]!)?.textContent?.trim()).toBe('Email is required')
     expect(mounted.el.textContent).not.toContain('Work address.')
+
+    // Once fixed, the hint describes it again.
+    props.error = undefined
+    await flush()
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Work address.')
+  })
+
+  it('has no aria-describedby without a hint or an error', async () => {
+    mounted = await mount(FormField, { label: 'Name' }, { default: ({ attrs }: { attrs: Record<string, unknown> }) => h('input', attrs) })
+    expect(mounted.el.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false)
   })
 })
 

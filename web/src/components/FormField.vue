@@ -11,7 +11,9 @@ const autoId = useId()
 const controlId = computed(() => props.id ?? `f-${autoId}`)
 const hintId = computed(() => `${controlId.value}-hint`)
 const errorId = computed(() => `${controlId.value}-error`)
-const describedBy = computed(() => [props.hint ? hintId.value : '', props.error ? errorId.value : ''].filter(Boolean).join(' ') || undefined)
+// The error takes the hint's place, so the control is described by whichever
+// one shows: never by an ID that is not in the page.
+const describedBy = computed(() => (props.error ? errorId.value : props.hint ? hintId.value : undefined))
 const attrs = computed(() => ({
   id: controlId.value,
   'aria-invalid': props.error ? (true as const) : undefined,
