@@ -522,3 +522,65 @@ describe('ConfirmDialog', () => {
     expect(body.querySelector('h2')!.textContent).toBe('Delete patient?')
   })
 })
+
+describe('ToastHost placement', () => {
+  // A 1366 x 900 window: the header, then a card whose Reset and Save sit at
+  // its foot, right where a toast lands, as on the user edit page.
+  const boxes: Record<string, [top: number, bottom: number, left: number, right: number]> = {
+    header: [0, 64, 256, 1366],
+    actions: [811, 851, 851, 1035],
+    toast: [810, 876, 958, 1342],
+  }
+  const Page = {
+    render: () => [
+      h('header', { 'data-box': 'header' }),
+      h('main', { id: 'main' }, [h('div', { class: 'form-actions', 'data-box': 'actions' }, [h('button', { type: 'submit', class: 'btn btn-primary' }, 'Save')])]),
+      h(ToastHost),
+    ],
+  }
+
+  function layout(): void {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0)
+      return 1
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const key = this.hasAttribute('data-toast') ? 'toast' : this.getAttribute('data-box')
+      const b = key ? boxes[key] : undefined
+      if (!b) return new DOMRect(0, 0, 0, 0)
+      // The toasts move up by the lift applied to their host.
+      const host = this.closest<HTMLElement>('[aria-live]')
+      const shift = key === 'toast' ? Number(host?.dataset.lift ?? 0) : 0
+      return new DOMRect(b[2], b[0] - shift, b[3] - b[2], b[1] - b[0])
+    })
+  }
+  const host = () => mounted!.el.querySelector<HTMLElement>('[aria-live]')!
+
+  it('lifts a toast above the form buttons it would cover, and drops it when they go', async () => {
+    layout()
+    mounted = await mount(Page)
+    expect(host().style.transform).toBe('')
+    const t = useToastStore()
+    t.success('User updated.')
+    await flush()
+    // 876 - 811, plus a 12 pixel gap.
+    expect(host().style.transform).toBe('translateY(-77px)')
+
+    // Scrolled so the buttons are well above the toast.
+    boxes.actions = [400, 440, 851, 1035]
+    window.dispatchEvent(new Event('scroll'))
+    await flush()
+    expect(host().style.transform).toBe('')
+    boxes.actions = [811, 851, 851, 1035]
+  })
+
+  it('leaves a toast where it is when nothing is under it', async () => {
+    layout()
+    mounted = await mount({ render: () => [h('header', { 'data-box': 'header' }), h('main', { id: 'main' }, 'Text'), h(ToastHost)] })
+    useToastStore().success('Patient deleted.')
+    await flush()
+    expect(host().style.transform).toBe('')
+    expect(host().hasAttribute('data-lift')).toBe(false)
+  })
+})

@@ -295,6 +295,7 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
 
       <div
         class="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-xl sm:border sm:shadow-lg dark:border-slate-800 dark:bg-slate-900/95"
+        data-toast-avoid
       >
         <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <RouterLink :to="cancelTo" class="btn btn-secondary" :aria-disabled="saving || undefined" :tabindex="saving ? -1 : undefined">Cancel</RouterLink>
