@@ -24,6 +24,7 @@ import FormField from '@/components/FormField.vue'
 import FormSection from '@/components/FormSection.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
@@ -123,13 +124,13 @@ const cancelTo = computed(() => (props.id ? `/patients/${props.id}` : '/patients
     </RouterLink>
     <PageHeader
       :title="isEdit ? (original ? `Edit ${patientName(original)}` : 'Edit patient') : 'New patient'"
-      :description="loadError ? undefined : 'Fields marked * are required.'"
     />
 
     <ProblemAlert v-if="loadError" :error="loadError" :retry="load" not-found="Patient not found" />
 
     <form v-else-if="loaded" class="space-y-6" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" :title="isEdit ? 'Could not save the patient' : 'Could not create the patient'" />
+      <RequiredLegend class="-mb-2" />
 
       <FormSection title="Name" description="The name staff use to find and address the patient.">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

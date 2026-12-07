@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { Role, UpdateUserRequest, UserInfo } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -16,6 +16,7 @@ import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import RolePicker from '@/components/RolePicker.vue'
 import Spinner from '@/components/Spinner.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -32,6 +33,13 @@ const loadError = ref<unknown>(null)
 const submitError = ref<unknown>(null)
 const errors = ref<Errors>({})
 const saving = ref(false)
+// Set once a save goes through, until the form changes again. Saving or
+// resetting disables the button that had focus, which would drop focus to
+// the page, so focus goes to the saved note, or after Reset to the first
+// field, and stays where the user was working.
+const saved = ref(false)
+const form = ref<HTMLFormElement | null>(null)
+const savedNote = ref<HTMLElement | null>(null)
 
 /** The form's names for the API's fields, for the error summary. */
 const LABELS = { email: 'Email', roles: 'Roles', active: 'Account active' }
@@ -54,6 +62,9 @@ const dirty = computed(
   () => !!user.value && (!sameRoles(roles.value, user.value.roles) || active.value !== user.value.active || emailChanged.value),
 )
 useUnsavedChanges(() => dirty.value)
+watch(dirty, (d) => {
+  if (d) saved.value = false
+})
 
 function reset(u: UserInfo): void {
   user.value = u
@@ -72,7 +83,22 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => props.id, load, { immediate: true })
+watch(
+  () => props.id,
+  () => {
+    saved.value = false
+    void load()
+  },
+  { immediate: true },
+)
+
+/** Undoes the changes and puts focus on the first field, as Reset is now disabled. */
+async function discard(): Promise<void> {
+  if (!user.value) return
+  reset(user.value)
+  await nextTick()
+  form.value?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+}
 
 async function save(): Promise<void> {
   if (!user.value) return
@@ -94,6 +120,9 @@ async function save(): Promise<void> {
     // their own email change revoked the old one.
     auth.applyUserUpdate(resp)
     reset(resp.user)
+    saved.value = true
+    await nextTick()
+    savedNote.value?.focus()
     toast.success(
       body.email
         ? isSelf.value
@@ -130,10 +159,10 @@ async function save(): Promise<void> {
         </template>
       </PageHeader>
 
-      <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="save">
+      <form ref="form" class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="save">
         <div class="card-body space-y-5">
           <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not update the user" />
-          <p class="text-muted text-sm">Fields marked * are required.</p>
+          <RequiredLegend />
           <div
             v-if="isSelf"
             class="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -202,9 +231,18 @@ async function save(): Promise<void> {
         </div>
 
         <div class="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-          <p class="text-muted text-xs"><template v-if="dirty">You have unsaved changes.</template></p>
+          <p
+            v-if="saved && !dirty"
+            ref="savedNote"
+            tabindex="-1"
+            class="flex items-center gap-1.5 text-sm font-medium text-emerald-700 focus:outline-none dark:text-emerald-400"
+            data-saved
+          >
+            <AppIcon name="check" class="size-4 shrink-0" /> Changes saved.
+          </p>
+          <p v-else class="text-muted text-xs"><template v-if="dirty">You have unsaved changes.</template></p>
           <div class="form-actions">
-            <button type="button" class="btn btn-secondary" :disabled="!dirty || saving" @click="reset(user)">Reset</button>
+            <button type="button" class="btn btn-secondary" :disabled="!dirty || saving" @click="discard">Reset</button>
             <button type="submit" class="btn btn-primary" :disabled="!dirty || saving">
               <Spinner v-if="saving" />
               {{ saving ? 'Saving...' : 'Save changes' }}

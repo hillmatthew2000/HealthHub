@@ -13,6 +13,7 @@ import FormField from '@/components/FormField.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const router = useRouter()
@@ -81,11 +82,12 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-xl">
     <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
-    <PageHeader title="Change password" :description="`Choose a new password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A long passphrase works well. Fields marked * are required.`" />
+    <PageHeader title="Change password" :description="`Choose a new password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A long passphrase works well.`" />
 
     <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-4">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the password" />
+        <RequiredLegend />
         <FormField v-slot="{ attrs }" label="Current password" :error="fieldError(errors, 'currentPassword')" field="currentPassword" hint="Confirms it is you making the change." required>
           <PasswordInput v-bind="attrs" v-model="form.currentPassword" autocomplete="current-password" maxlength="1024" />
         </FormField>

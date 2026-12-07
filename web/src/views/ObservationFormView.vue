@@ -36,6 +36,7 @@ import PatientPicker from '@/components/PatientPicker.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
 import RecordId from '@/components/RecordId.vue'
 import ReferenceRangesEditor from '@/components/ReferenceRangesEditor.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const props = defineProps<{ id?: string }>()
@@ -234,7 +235,7 @@ const backLabel = computed(() => {
       HealthHub observation<template v-if="!readOnly">, as last saved</template><template v-if="printedAt">, printed {{ printedAt }}</template>.
       <template v-if="dirty">Unsaved changes are not included. </template>Confidential: contains personal health information.
     </p>
-    <PageHeader :title="title" :description="loadError ? undefined : readOnly ? 'Read only. Your role can view observations but not change them.' : 'Fields marked * are required.'">
+    <PageHeader :title="title" :description="!loadError && readOnly ? 'Read only. Your role can view observations but not change them.' : undefined">
       <template v-if="original || loadingRecord" #eyebrow>
         <div class="mb-1.5 flex h-5 items-center">
           <ObservationStatus v-if="original" :status="original.status" />
@@ -268,6 +269,7 @@ const backLabel = computed(() => {
 
     <form v-else-if="loaded" class="space-y-6 print:hidden" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <ProblemAlert v-if="submitError" :error="submitError" title="Could not save the observation" />
+      <RequiredLegend v-if="!readOnly" class="-mb-2" />
 
       <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
         <FormSection title="What was observed" description="A code, a description, or both.">
