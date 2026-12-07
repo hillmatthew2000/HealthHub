@@ -87,7 +87,7 @@ watch(() => route.query, () => void load(), { immediate: true })
             </thead>
             <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', '', ...(canEdit ? ['hidden md:table-cell'] : [])]" />
-              <tr v-for="u in page?.data ?? []" :key="u.id" role="row" class="row-hover">
+              <tr v-for="u in page?.data ?? []" :key="u.id" role="row" :class="canEdit ? 'row-link' : 'row-hover'">
                 <td role="cell" class="cell-primary">
                   <div class="flex items-center gap-3">
                     <span
@@ -98,7 +98,7 @@ watch(() => route.query, () => void load(), { immediate: true })
                     </span>
                     <div class="min-w-0">
                       <p class="truncate font-medium text-slate-900 dark:text-white">
-                        <RouterLink v-if="canEdit" :to="`/users/${u.id}`" class="link">{{ userName(u) }}</RouterLink>
+                        <RouterLink v-if="canEdit" :to="`/users/${u.id}`" class="link row-link-target">{{ userName(u) }}</RouterLink>
                         <template v-else>{{ userName(u) }}</template>
                         <span v-if="u.id === auth.user?.id" class="text-muted ml-1 text-xs font-normal">(you)</span>
                       </p>

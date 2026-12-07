@@ -268,9 +268,9 @@ watch(
             </thead>
             <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :cols="['', '', '', 'hidden md:table-cell', '']" />
-              <tr v-for="p in page?.data ?? []" :key="p.id" role="row" class="row-hover">
+              <tr v-for="p in page?.data ?? []" :key="p.id" role="row" class="row-link">
                 <td role="cell" class="cell-primary">
-                  <RouterLink :to="`/patients/${p.id}`" class="link">{{ patientName(p) }}</RouterLink>
+                  <RouterLink :to="`/patients/${p.id}`" class="link row-link-target">{{ patientName(p) }}</RouterLink>
                 </td>
                 <td role="cell" data-label="Gender">{{ sentenceCase(p.gender) }}</td>
                 <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Birth date">

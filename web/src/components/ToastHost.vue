@@ -78,7 +78,7 @@ const styles: Record<Toast['kind'], { icon: IconName; accent: string; iconCls: s
         </p>
         <button
           type="button"
-          class="-m-1 flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+          class="icon-button -m-1 size-9 shrink-0 rounded-md"
           aria-label="Dismiss notification"
           data-toast-dismiss
           @click="toasts.dismiss(t.id)"

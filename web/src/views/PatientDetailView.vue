@@ -265,7 +265,7 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'overview' ? 0 : -1"
           aria-controls="panel-overview"
           :class="[
-            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2',
             tab === 'overview'
               ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
@@ -283,7 +283,7 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'observations' ? 0 : -1"
           aria-controls="panel-observations"
           :class="[
-            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2',
             tab === 'observations'
               ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
