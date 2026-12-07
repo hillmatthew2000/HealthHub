@@ -17,6 +17,7 @@ import {
   sentenceCase,
 } from '@/lib/format'
 import { usePrint } from '@/lib/print'
+import { VITALS_LIMIT } from '@/lib/vitals'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -32,6 +33,7 @@ import ProblemAlert from '@/components/ProblemAlert.vue'
 import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import VitalSignsCard from '@/components/VitalSignsCard.vue'
 
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
@@ -57,6 +59,12 @@ const countPending = ref(false)
 // unknown, null when the patient has none.
 const latest = ref<Observation | null | undefined>(undefined)
 const latestError = ref(false)
+// The patient's recent vital signs, for the summary on the overview. Asked
+// for only once the overview shows, so the Observations tab makes no extra
+// request. Undefined until it arrives, and while it fails.
+const vitals = ref<Page<Observation> | undefined>(undefined)
+const vitalsError = ref(false)
+let vitalsFor: string | null = null
 
 const confirmDelete = ref(false)
 const deleting = ref(false)
@@ -122,12 +130,29 @@ async function loadCount(): Promise<void> {
   }
 }
 
+async function loadVitals(): Promise<void> {
+  if (!canObservations.value) return
+  const id = props.id
+  vitalsFor = id
+  vitalsError.value = false
+  try {
+    const page = await api.patients.vitalSigns(id, VITALS_LIMIT)
+    if (id === props.id) vitals.value = page
+  } catch {
+    // Only the summary says so; the rest of the record is unaffected.
+    if (id === props.id) vitalsError.value = true
+  }
+}
+
 watch(() => props.id, () => {
   tab.value = 'overview'
   obs.value = null
   obsCount.value = null
   latest.value = undefined
   latestError.value = false
+  vitals.value = undefined
+  vitalsError.value = false
+  vitalsFor = null
   obsPage.value = 1
   obsLimit.value = 20
   void load()
@@ -164,6 +189,15 @@ function show(to: 'overview' | 'observations', page = obsPage.value, limit = obs
       : {}
   void replaceQuery(router, query)
 }
+
+// The first time a record's overview shows, ask for its vital signs.
+watch(
+  [() => props.id, tab],
+  () => {
+    if (tab.value === 'overview' && vitalsFor !== props.id) void loadVitals()
+  },
+  { immediate: true },
+)
 
 watch(
   [() => props.id, tab, obsPage, obsLimit],
@@ -300,6 +334,7 @@ function onTabKey(e: KeyboardEvent): void {
       </div>
 
       <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
+        <VitalSignsCard v-if="canObservations" class="lg:col-span-3 print:col-span-3" :page="vitals" :error="vitalsError" @retry="loadVitals" />
         <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">
@@ -478,6 +513,16 @@ function onTabKey(e: KeyboardEvent): void {
         <ObservationTable :observations="[]" loading />
       </div>
       <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3" data-panel-skeleton="overview">
+        <div v-if="canObservations" class="card space-y-4 p-5 lg:col-span-3" data-vitals-skeleton>
+          <div class="skeleton h-5 w-28" />
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div v-for="i in 3" :key="i" :class="['space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800', i > 1 ? 'max-sm:hidden' : '', i > 2 ? 'max-xl:hidden' : '']">
+              <div class="skeleton h-4 w-24" />
+              <div class="skeleton h-6 w-20" />
+              <div class="skeleton h-3 w-32" />
+            </div>
+          </div>
+        </div>
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
