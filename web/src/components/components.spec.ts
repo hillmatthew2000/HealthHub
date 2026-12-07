@@ -83,20 +83,33 @@ describe('ProblemAlert', () => {
 })
 
 describe('FormField', () => {
-  it('links the hint, then the error, to the control', async () => {
+  it('describes the control by the hint, or by the error that replaces it', async () => {
     const props = reactive<{ label: string; hint: string; error?: string; required: boolean }>({ label: 'Email', hint: 'Work address.', required: true })
     mounted = await mount(FormField, props, { default: ({ attrs }: { attrs: Record<string, unknown> }) => h('input', attrs) })
     const input = mounted.el.querySelector('input')!
     expect(input.getAttribute('aria-invalid')).toBeNull()
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Work address.')
 
+    // The hint is not rendered while the error shows, so only the error's
+    // ID is referenced: every ID in aria-describedby must exist.
     props.error = 'is required'
     await flush()
     expect(input.getAttribute('aria-invalid')).toBe('true')
     const describedBy = input.getAttribute('aria-describedby')!.split(' ')
-    expect(describedBy).toHaveLength(2)
-    expect(document.getElementById(describedBy[1]!)?.textContent?.trim()).toBe('Email is required')
+    expect(describedBy).toHaveLength(1)
+    expect(document.getElementById(describedBy[0]!)?.textContent?.trim()).toBe('Email is required')
     expect(mounted.el.textContent).not.toContain('Work address.')
+
+    // Once fixed, the hint describes it again.
+    props.error = undefined
+    await flush()
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('Work address.')
+  })
+
+  it('has no aria-describedby without a hint or an error', async () => {
+    mounted = await mount(FormField, { label: 'Name' }, { default: ({ attrs }: { attrs: Record<string, unknown> }) => h('input', attrs) })
+    expect(mounted.el.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false)
   })
 })
 
@@ -507,5 +520,67 @@ describe('ConfirmDialog', () => {
     const body = mounted.el.querySelector('[data-dialog-body]')!
     expect(body.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'sm:flex-row']))
     expect(body.querySelector('h2')!.textContent).toBe('Delete patient?')
+  })
+})
+
+describe('ToastHost placement', () => {
+  // A 1366 x 900 window: the header, then a card whose Reset and Save sit at
+  // its foot, right where a toast lands, as on the user edit page.
+  const boxes: Record<string, [top: number, bottom: number, left: number, right: number]> = {
+    header: [0, 64, 256, 1366],
+    actions: [811, 851, 851, 1035],
+    toast: [810, 876, 958, 1342],
+  }
+  const Page = {
+    render: () => [
+      h('header', { 'data-box': 'header' }),
+      h('main', { id: 'main' }, [h('div', { class: 'form-actions', 'data-box': 'actions' }, [h('button', { type: 'submit', class: 'btn btn-primary' }, 'Save')])]),
+      h(ToastHost),
+    ],
+  }
+
+  function layout(): void {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0)
+      return 1
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const key = this.hasAttribute('data-toast') ? 'toast' : this.getAttribute('data-box')
+      const b = key ? boxes[key] : undefined
+      if (!b) return new DOMRect(0, 0, 0, 0)
+      // The toasts move up by the lift applied to their host.
+      const host = this.closest<HTMLElement>('[aria-live]')
+      const shift = key === 'toast' ? Number(host?.dataset.lift ?? 0) : 0
+      return new DOMRect(b[2], b[0] - shift, b[3] - b[2], b[1] - b[0])
+    })
+  }
+  const host = () => mounted!.el.querySelector<HTMLElement>('[aria-live]')!
+
+  it('lifts a toast above the form buttons it would cover, and drops it when they go', async () => {
+    layout()
+    mounted = await mount(Page)
+    expect(host().style.transform).toBe('')
+    const t = useToastStore()
+    t.success('User updated.')
+    await flush()
+    // 876 - 811, plus a 12 pixel gap.
+    expect(host().style.transform).toBe('translateY(-77px)')
+
+    // Scrolled so the buttons are well above the toast.
+    boxes.actions = [400, 440, 851, 1035]
+    window.dispatchEvent(new Event('scroll'))
+    await flush()
+    expect(host().style.transform).toBe('')
+    boxes.actions = [811, 851, 851, 1035]
+  })
+
+  it('leaves a toast where it is when nothing is under it', async () => {
+    layout()
+    mounted = await mount({ render: () => [h('header', { 'data-box': 'header' }), h('main', { id: 'main' }, 'Text'), h(ToastHost)] })
+    useToastStore().success('Patient deleted.')
+    await flush()
+    expect(host().style.transform).toBe('')
+    expect(host().hasAttribute('data-lift')).toBe(false)
   })
 })

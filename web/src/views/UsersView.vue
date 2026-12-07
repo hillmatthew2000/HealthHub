@@ -87,7 +87,7 @@ watch(() => route.query, () => void load(), { immediate: true })
             </thead>
             <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :rows="4" :cols="['', '', '', '', ...(canEdit ? ['hidden md:table-cell'] : [])]" />
-              <tr v-for="u in page?.data ?? []" :key="u.id" role="row" class="row-hover">
+              <tr v-for="u in page?.data ?? []" :key="u.id" role="row" :class="canEdit ? 'row-link' : 'row-hover'">
                 <td role="cell" class="cell-primary">
                   <div class="flex items-center gap-3">
                     <span
@@ -98,7 +98,7 @@ watch(() => route.query, () => void load(), { immediate: true })
                     </span>
                     <div class="min-w-0">
                       <p class="truncate font-medium text-slate-900 dark:text-white">
-                        <RouterLink v-if="canEdit" :to="`/users/${u.id}`" class="link">{{ userName(u) }}</RouterLink>
+                        <RouterLink v-if="canEdit" :to="`/users/${u.id}`" class="link row-link-target">{{ userName(u) }}</RouterLink>
                         <template v-else>{{ userName(u) }}</template>
                         <span v-if="u.id === auth.user?.id" class="text-muted ml-1 text-xs font-normal">(you)</span>
                       </p>
@@ -129,8 +129,8 @@ watch(() => route.query, () => void load(), { immediate: true })
           </table>
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['user', 'users']" @go="goToPage" />
-        <EmptyState v-else-if="page && page.data.length === 0" title="No users yet" icon="users">
-          Staff accounts appear here once they are created.
+        <EmptyState v-else-if="page && page.data.length === 0" title="No users yet" icon="users" illustrated>
+          Staff accounts appear here once they are created.<template v-if="auth.can('users', 'create')"> Create one for each person who needs to sign in.</template>
           <template v-if="auth.can('users', 'create')" #actions>
             <RouterLink to="/users/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New user</RouterLink>
           </template>

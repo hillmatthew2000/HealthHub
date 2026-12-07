@@ -45,9 +45,9 @@ const skeletonCols = computed(() => ['', ...(props.showPatient ? [''] : []), '',
       </thead>
       <tbody role="rowgroup">
         <TableSkeleton v-if="loading && observations.length === 0" :cols="skeletonCols" />
-        <tr v-for="o in observations" :key="o.id" role="row" class="row-hover">
+        <tr v-for="o in observations" :key="o.id" role="row" class="row-link">
           <td role="cell" class="cell-primary">
-            <RouterLink :to="`/observations/${o.id}`" class="link">{{ observationTitle(o) }}</RouterLink>
+            <RouterLink :to="`/observations/${o.id}`" class="link row-link-target">{{ observationTitle(o) }}</RouterLink>
             <p v-if="o.code.coding?.[0]?.code || categoryCodes(o).length" class="text-muted text-xs" data-subline>
               <span v-if="o.code.coding?.[0]?.code" class="font-mono">{{ o.code.coding[0].code }}</span>
               <span v-if="categoryCodes(o).length" class="xl:hidden" data-category>

@@ -30,7 +30,7 @@ function onKey(e: KeyboardEvent): void {
     />
     <button
       type="button"
-      class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-800 focus-visible:-outline-offset-2 dark:text-slate-400 dark:hover:text-white"
+      class="icon-button absolute inset-y-px right-px w-11 rounded-r-[7px] focus-visible:-outline-offset-2"
       aria-label="Show password"
       :aria-pressed="visible"
       :title="visible ? 'Hide password' : 'Show password'"

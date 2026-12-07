@@ -83,14 +83,16 @@
     @apply flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300;
   }
   .back-link {
-    @apply mb-4 inline-flex min-h-9 items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white;
+    @apply mb-4 inline-flex min-h-9 items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white;
   }
   .link {
     @apply font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300;
   }
 
   /* Buttons. Primary is the one main action on a page; secondary for the
-     rest; danger-soft for destructive actions that open a confirmation. */
+     rest; danger-soft for destructive actions that open a confirmation.
+     Each takes a step darker while pressed, so a click or tap shows it
+     landed. Disabled buttons keep their resting colors. */
   .btn {
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors
       disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2;
@@ -100,21 +102,42 @@
     @apply pointer-events-none opacity-60;
   }
   .btn-primary {
-    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:hover:bg-brand-600;
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800 disabled:hover:bg-brand-600 disabled:active:bg-brand-600;
   }
   .btn-secondary {
-    @apply border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50
-      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+    @apply border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 active:bg-slate-100 disabled:hover:bg-white disabled:active:bg-white
+      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:active:bg-slate-700
+      dark:disabled:hover:bg-slate-900 dark:disabled:active:bg-slate-900;
   }
   .btn-danger {
-    @apply bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:outline-red-600 dark:focus-visible:outline-red-400;
+    @apply bg-red-600 text-white shadow-sm hover:bg-red-700 active:bg-red-800 focus-visible:outline-red-600 dark:focus-visible:outline-red-400;
   }
   .btn-danger-soft {
-    @apply border border-red-200 bg-white text-red-700 shadow-sm hover:border-red-300 hover:bg-red-50 focus-visible:outline-red-600
-      dark:border-red-900/70 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40 dark:focus-visible:outline-red-400;
+    @apply border border-red-200 bg-white text-red-700 shadow-sm hover:border-red-300 hover:bg-red-50 active:bg-red-100 focus-visible:outline-red-600
+      dark:border-red-900/70 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40 dark:active:bg-red-950/70 dark:focus-visible:outline-red-400;
   }
   .btn-ghost {
-    @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
+    @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 disabled:hover:bg-transparent disabled:active:bg-transparent
+      dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white dark:active:bg-slate-700;
+  }
+  /* A small icon-only control inside another component, such as a toast's
+     Dismiss or a field's Show password, with the same hover and pressed
+     steps as a ghost button. */
+  .icon-button {
+    @apply flex items-center justify-center text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 active:bg-slate-200
+      dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white dark:active:bg-slate-600;
+  }
+
+  /* Whole surfaces that are links: a card such as a dashboard total, and a
+     row in a list of links. Hover and press tint them, focus draws the
+     usual ring (inset on list rows, which sit edge to edge), and only
+     colors and shadows change, so reduced motion has nothing to stop. */
+  .card-link {
+    @apply transition-[border-color,box-shadow] hover:border-brand-300 hover:shadow-md active:border-brand-400 active:shadow-sm
+      dark:hover:border-brand-700 dark:active:border-brand-600;
+  }
+  .list-link {
+    @apply transition-colors hover:bg-slate-50 focus-visible:-outline-offset-2 active:bg-slate-100 dark:hover:bg-slate-800/50 dark:active:bg-slate-800;
   }
   .btn-sm {
     @apply min-h-8 px-2.5 py-1.5 text-xs;
@@ -241,7 +264,35 @@
     @apply border-t border-slate-100 first:border-t-0 dark:border-slate-800;
   }
   .table-base tbody tr.row-hover {
-    @apply hover:bg-slate-50 dark:hover:bg-slate-800/40;
+    @apply transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40;
+  }
+  /* A row that opens a record. Its main link (row-link-target) stretches
+     over the whole row, so a click anywhere in it opens the record, as the
+     hover suggests. Other links and buttons in the row sit above it. With
+     the keyboard the ring goes round the row rather than only the name.
+     Screen readers still meet one link, named as before. */
+  .table-base tbody tr.row-link {
+    @apply relative transition-colors hover:bg-slate-50 active:bg-slate-100 has-[.row-link-target:focus-visible]:bg-slate-50
+      dark:hover:bg-slate-800/40 dark:active:bg-slate-800/70 dark:has-[.row-link-target:focus-visible]:bg-slate-800/40;
+  }
+  .row-link-target::after {
+    content: '';
+    @apply absolute inset-0;
+  }
+  .row-link-target:focus-visible {
+    @apply outline-none;
+  }
+  /* Plain CSS: the link's own outline style is none, and the pseudo
+     element would inherit that through Tailwind's outline variable. */
+  .row-link-target:focus-visible::after {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: -2px;
+  }
+  .dark .row-link-target:focus-visible::after {
+    outline-color: var(--color-brand-400);
+  }
+  .row-link :is(a, button):not(.row-link-target) {
+    @apply relative z-[1];
   }
   .table-loading {
     @apply opacity-60 transition-opacity;

@@ -14,6 +14,7 @@ import FormField from '@/components/FormField.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import Spinner from '@/components/Spinner.vue'
 
 const router = useRouter()
@@ -62,11 +63,12 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-xl">
     <RouterLink to="/profile" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Profile</RouterLink>
-    <PageHeader title="Change email" description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in. Fields marked * are required." />
+    <PageHeader title="Change email" description="You sign in with this address. Changing it signs out your other sessions; this one stays signed in." />
 
     <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-4">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not change the email address" />
+        <RequiredLegend />
         <div v-if="auth.user" class="rounded-lg bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/40">
           <p class="term">Current address</p>
           <p class="mt-0.5 font-medium break-all text-slate-900 dark:text-white">{{ auth.user.email }}</p>

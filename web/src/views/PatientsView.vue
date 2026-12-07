@@ -268,9 +268,9 @@ watch(
             </thead>
             <tbody role="rowgroup">
               <TableSkeleton v-if="loading && !page" :cols="['', '', '', 'hidden md:table-cell', '']" />
-              <tr v-for="p in page?.data ?? []" :key="p.id" role="row" class="row-hover">
+              <tr v-for="p in page?.data ?? []" :key="p.id" role="row" class="row-link">
                 <td role="cell" class="cell-primary">
-                  <RouterLink :to="`/patients/${p.id}`" class="link">{{ patientName(p) }}</RouterLink>
+                  <RouterLink :to="`/patients/${p.id}`" class="link row-link-target">{{ patientName(p) }}</RouterLink>
                 </td>
                 <td role="cell" data-label="Gender">{{ sentenceCase(p.gender) }}</td>
                 <td role="cell" class="whitespace-nowrap tabular-nums" data-label="Birth date">
@@ -292,7 +292,12 @@ watch(
           </table>
         </div>
         <ListPastEnd v-if="page && pastEnd" :page="page" :noun="['patient', 'patients']" :filtered="hasFilters" @go="goToPage" />
-        <EmptyState v-else-if="page && page.data.length === 0" :title="hasFilters ? 'No matching patients' : 'No patients yet'" icon="patients">
+        <EmptyState
+          v-else-if="page && page.data.length === 0"
+          :title="hasFilters ? 'No matching patients' : 'No patients yet'"
+          :icon="hasFilters ? 'search' : 'patients'"
+          :illustrated="!hasFilters"
+        >
           <template v-if="appliedSplit && familyTotal > 0">
             {{ familyTotal === 1 ? 'The one patient' : `None of the ${familyTotal} patients` }} with the family name "{{ appliedSplit.family }}"
             {{ familyTotal === 1 ? 'does not have' : 'has' }} a given name starting "{{ appliedSplit.given.join(' ') }}".
@@ -301,8 +306,9 @@ watch(
             No patient has the family name "{{ appliedText }}". If it is a given name then a family name, search it that way.
           </template>
           <template v-else-if="hasFilters">{{ noMatchText }}</template>
-          <template v-else-if="auth.can('patients', 'create')">Create the first patient record to get started.</template>
-          <template v-else>Patient records appear here once staff create them.</template>
+          <template v-else>
+            Patient records appear here once they are created.<template v-if="auth.can('patients', 'create')"> Create the first one to get started.</template>
+          </template>
           <template v-if="hasFilters || auth.can('patients', 'create')" #actions>
             <button v-if="offerGivenFamily" type="button" class="btn btn-primary" @click="searchGivenFamily">
               <AppIcon name="search" class="size-4" /> Search as given and family name

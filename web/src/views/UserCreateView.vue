@@ -13,6 +13,7 @@ import FormField from '@/components/FormField.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProblemAlert from '@/components/ProblemAlert.vue'
+import RequiredLegend from '@/components/RequiredLegend.vue'
 import RolePicker from '@/components/RolePicker.vue'
 import Spinner from '@/components/Spinner.vue'
 
@@ -80,11 +81,12 @@ async function submit(): Promise<void> {
 <template>
   <div class="max-w-3xl">
     <RouterLink to="/users" class="back-link"><AppIcon name="arrow-left" class="size-4" /> Users</RouterLink>
-    <PageHeader title="New user" description="Create a staff account. The user should change this password after first sign in. Fields marked * are required." />
+    <PageHeader title="New user" description="Create a staff account. The user should change this password after first sign in." />
 
     <form class="card" novalidate :aria-busy="saving" @input.capture="checks.onInput" @focusout="checks.onFocusout" @submit.prevent="submit">
       <div class="card-body space-y-5">
         <ProblemAlert v-if="submitError" :error="submitError" :labels="LABELS" title="Could not create the user" />
+        <RequiredLegend />
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField v-slot="{ attrs }" label="First name" :error="err('firstName')" field="firstName" required>
             <input v-bind="attrs" v-model="form.firstName" class="input" maxlength="100" autocomplete="off" />

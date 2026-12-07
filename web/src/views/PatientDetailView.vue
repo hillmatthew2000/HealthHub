@@ -5,14 +5,26 @@ import { api } from '@/api'
 import type { Observation, Page, Patient } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { age, formatDate, formatName, isPastEnd, patientName, sentenceCase } from '@/lib/format'
+import {
+  age,
+  formatDate,
+  formatName,
+  isAbnormal,
+  isPastEnd,
+  observationListValue,
+  observationTitle,
+  patientName,
+  sentenceCase,
+} from '@/lib/format'
 import { usePrint } from '@/lib/print'
+import { VITALS_LIMIT } from '@/lib/vitals'
 import { compactQuery, qint, qs, replaceQuery, RESULTS_FOCUS, useFocusAfterLoad } from '@/lib/query'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPastEnd from '@/components/ListPastEnd.vue'
 import ListStatus from '@/components/ListStatus.vue'
+import ObservationStatus from '@/components/ObservationStatus.vue'
 import ObservationTable from '@/components/ObservationTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PageHeaderSkeleton from '@/components/PageHeaderSkeleton.vue'
@@ -21,6 +33,7 @@ import ProblemAlert from '@/components/ProblemAlert.vue'
 import RecordId from '@/components/RecordId.vue'
 import RelativeTime from '@/components/RelativeTime.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import VitalSignsCard from '@/components/VitalSignsCard.vue'
 
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
@@ -41,6 +54,17 @@ const obsLimit = ref(20)
 // opened. Null while unknown; the tab then shows no count.
 const obsCount = ref<number | null>(null)
 const countPending = ref(false)
+// The newest observation, which the count's one item page already carries
+// (the API lists them newest first), shown on the overview. Undefined while
+// unknown, null when the patient has none.
+const latest = ref<Observation | null | undefined>(undefined)
+const latestError = ref(false)
+// The patient's recent vital signs, for the summary on the overview. Asked
+// for only once the overview shows, so the Observations tab makes no extra
+// request. Undefined until it arrives, and while it fails.
+const vitals = ref<Page<Observation> | undefined>(undefined)
+const vitalsError = ref(false)
+let vitalsFor: string | null = null
 
 const confirmDelete = ref(false)
 const deleting = ref(false)
@@ -74,6 +98,11 @@ async function loadObservations(): Promise<void> {
   try {
     obs.value = await api.patients.observations(props.id, { page: obsPage.value, limit: obsLimit.value })
     obsCount.value = obs.value.total
+    // The first page starts with the newest, so the overview keeps in step.
+    if (obs.value.page === 1) {
+      latest.value = obs.value.data[0] ?? null
+      latestError.value = false
+    }
   } catch (err) {
     obsError.value = err
   } finally {
@@ -82,18 +111,36 @@ async function loadObservations(): Promise<void> {
 }
 
 // The list endpoint reports the total with any page, so asking for a page of
-// one is a cheap count. A failure only leaves the count off the tab.
+// one is a cheap count, and that one item is the newest observation. A
+// failure only leaves the count off the tab, and says so on the overview.
 async function loadCount(): Promise<void> {
   if (!canObservations.value) return
   const id = props.id
   countPending.value = true
+  latestError.value = false
   try {
     const page = await api.patients.observations(id, { limit: 1 })
     if (id === props.id && obsCount.value === null) obsCount.value = page.total
+    if (id === props.id && latest.value === undefined) latest.value = page.data[0] ?? null
   } catch {
     // The tab still works without a count.
+    if (id === props.id && latest.value === undefined) latestError.value = true
   } finally {
     if (id === props.id) countPending.value = false
+  }
+}
+
+async function loadVitals(): Promise<void> {
+  if (!canObservations.value) return
+  const id = props.id
+  vitalsFor = id
+  vitalsError.value = false
+  try {
+    const page = await api.patients.vitalSigns(id, VITALS_LIMIT)
+    if (id === props.id) vitals.value = page
+  } catch {
+    // Only the summary says so; the rest of the record is unaffected.
+    if (id === props.id) vitalsError.value = true
   }
 }
 
@@ -101,6 +148,11 @@ watch(() => props.id, () => {
   tab.value = 'overview'
   obs.value = null
   obsCount.value = null
+  latest.value = undefined
+  latestError.value = false
+  vitals.value = undefined
+  vitalsError.value = false
+  vitalsFor = null
   obsPage.value = 1
   obsLimit.value = 20
   void load()
@@ -138,6 +190,15 @@ function show(to: 'overview' | 'observations', page = obsPage.value, limit = obs
   void replaceQuery(router, query)
 }
 
+// The first time a record's overview shows, ask for its vital signs.
+watch(
+  [() => props.id, tab],
+  () => {
+    if (tab.value === 'overview' && vitalsFor !== props.id) void loadVitals()
+  },
+  { immediate: true },
+)
+
 watch(
   [() => props.id, tab, obsPage, obsLimit],
   () => {
@@ -167,6 +228,12 @@ async function remove(): Promise<void> {
   } finally {
     deleting.value = false
   }
+}
+
+/** Opens the Observations tab from the overview, with focus on the tab. */
+function seeAllObservations(): void {
+  show('observations')
+  document.getElementById('tab-observations')?.focus()
 }
 
 function onTabKey(e: KeyboardEvent): void {
@@ -232,7 +299,7 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'overview' ? 0 : -1"
           aria-controls="panel-overview"
           :class="[
-            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2',
             tab === 'overview'
               ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
@@ -250,7 +317,7 @@ function onTabKey(e: KeyboardEvent): void {
           :tabindex="tab === 'observations' ? 0 : -1"
           aria-controls="panel-observations"
           :class="[
-            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium focus-visible:-outline-offset-2',
+            '-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2',
             tab === 'observations'
               ? 'border-brand-600 text-brand-800 forced-colors:border-b-[3px] forced-colors:border-b-[color:Highlight] dark:border-brand-400 dark:text-brand-200'
               : 'border-transparent text-slate-600 forced-colors:border-b hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-white',
@@ -267,6 +334,7 @@ function onTabKey(e: KeyboardEvent): void {
       </div>
 
       <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
+        <VitalSignsCard v-if="canObservations" class="lg:col-span-3 print:col-span-3" :page="vitals" :error="vitalsError" @retry="loadVitals" />
         <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">
@@ -316,23 +384,69 @@ function onTabKey(e: KeyboardEvent): void {
           </div>
         </section>
 
-        <section class="card self-start" aria-labelledby="record-title">
-          <div class="card-header"><h2 id="record-title" class="card-title">Record</h2></div>
-          <dl class="card-body space-y-4 text-sm">
-            <div>
-              <dt class="term">Patient ID</dt>
-              <dd class="mt-1"><RecordId :value="patient.id" label="Copy patient ID" /></dd>
+        <div class="space-y-6 self-start">
+          <section v-if="canObservations" class="card" aria-labelledby="latest-title" data-latest>
+            <div class="card-header">
+              <h2 id="latest-title" class="card-title">Latest observation</h2>
+              <button v-if="obsCount !== null && obsCount > 1" type="button" class="btn btn-ghost btn-sm -my-1 print:hidden" @click="seeAllObservations">
+                See all<span class="sr-only">{{ ` ${obsCount} observations` }}</span> <AppIcon name="chevron-right" class="size-4" />
+              </button>
             </div>
-            <div>
-              <dt class="term">Created</dt>
-              <dd class="mt-1"><RelativeTime :value="patient.createdAt" show-absolute /></dd>
+            <div v-if="latest" class="card-body text-sm">
+              <RouterLink :to="`/observations/${latest.id}`" class="link text-base break-words">{{ observationTitle(latest) }}</RouterLink>
+              <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  v-if="observationListValue(latest)"
+                  class="font-mono text-xl font-semibold break-words text-slate-900 tabular-nums dark:text-white"
+                  data-latest-value
+                  >{{ observationListValue(latest) }}</span
+                >
+                <span v-else class="text-muted">No value</span>
+                <StatusBadge v-if="isAbnormal(latest)" tone="danger">Abnormal</StatusBadge>
+              </p>
+              <dl class="mt-4 space-y-4">
+                <div>
+                  <dt class="term">Effective</dt>
+                  <dd class="mt-1"><RelativeTime :value="latest.effectiveDateTime" show-absolute /></dd>
+                </div>
+                <div>
+                  <dt class="term">Status</dt>
+                  <dd class="mt-1"><ObservationStatus :status="latest.status" /></dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt class="term">Last updated</dt>
-              <dd class="mt-1"><RelativeTime :value="patient.updatedAt" show-absolute /></dd>
+            <div v-else-if="latest === null" class="card-body text-muted text-sm">No observations recorded yet.</div>
+            <div v-else-if="latestError" class="card-body flex flex-wrap items-center justify-between gap-3 text-sm">
+              <p class="text-muted">The latest observation could not be loaded.</p>
+              <button type="button" class="btn btn-secondary btn-sm print:hidden" @click="loadCount">
+                <AppIcon name="refresh" class="size-4" /> Try again
+              </button>
             </div>
-          </dl>
-        </section>
+            <div v-else class="card-body space-y-3" aria-busy="true" aria-label="Loading latest observation">
+              <div class="skeleton h-4 w-32" />
+              <div class="skeleton h-7 w-28" />
+              <div class="skeleton h-3 w-20" />
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="record-title">
+            <div class="card-header"><h2 id="record-title" class="card-title">Record</h2></div>
+            <dl class="card-body space-y-4 text-sm">
+              <div>
+                <dt class="term">Patient ID</dt>
+                <dd class="mt-1"><RecordId :value="patient.id" label="Copy patient ID" /></dd>
+              </div>
+              <div>
+                <dt class="term">Created</dt>
+                <dd class="mt-1"><RelativeTime :value="patient.createdAt" show-absolute /></dd>
+              </div>
+              <div>
+                <dt class="term">Last updated</dt>
+                <dd class="mt-1"><RelativeTime :value="patient.updatedAt" show-absolute /></dd>
+              </div>
+            </dl>
+          </section>
+        </div>
       </div>
 
       <div
@@ -350,8 +464,8 @@ function onTabKey(e: KeyboardEvent): void {
           <template v-else>
             <ObservationTable v-if="obs?.data.length !== 0" :observations="obs?.data ?? []" :loading="obsLoading" />
             <ListPastEnd v-if="obs && obsPastEnd" :page="obs" :noun="['observation', 'observations']" @go="goToObservationsPage" />
-            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker">
-              Results recorded for {{ patientName(patient) }} appear here.
+            <EmptyState v-else-if="obs && obs.data.length === 0" title="No observations yet" icon="beaker" illustrated>
+              Results recorded for {{ patientName(patient) }} appear here.<template v-if="auth.can('observations', 'create')"> Record the first one to get started.</template>
               <template v-if="auth.can('observations', 'create')" #actions>
                 <RouterLink :to="{ path: '/observations/new', query: { patient: patient.id } }" class="btn btn-primary">
                   <AppIcon name="plus" class="size-4" /> New observation
@@ -399,6 +513,16 @@ function onTabKey(e: KeyboardEvent): void {
         <ObservationTable :observations="[]" loading />
       </div>
       <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3" data-panel-skeleton="overview">
+        <div v-if="canObservations" class="card space-y-4 p-5 lg:col-span-3" data-vitals-skeleton>
+          <div class="skeleton h-5 w-28" />
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div v-for="i in 3" :key="i" :class="['space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800', i > 1 ? 'max-sm:hidden' : '', i > 2 ? 'max-xl:hidden' : '']">
+              <div class="skeleton h-4 w-24" />
+              <div class="skeleton h-6 w-20" />
+              <div class="skeleton h-3 w-32" />
+            </div>
+          </div>
+        </div>
         <div class="card space-y-4 p-5 lg:col-span-2">
           <div class="skeleton h-5 w-36" />
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -408,11 +532,18 @@ function onTabKey(e: KeyboardEvent): void {
             </div>
           </div>
         </div>
-        <div class="card space-y-4 p-5">
-          <div class="skeleton h-5 w-24" />
-          <div v-for="i in 3" :key="i" class="space-y-2">
-            <div class="skeleton h-3 w-20" />
-            <div class="skeleton h-4 w-3/4" />
+        <div class="space-y-6">
+          <div v-if="canObservations" class="card space-y-3 p-5" data-latest-skeleton>
+            <div class="skeleton h-5 w-36" />
+            <div class="skeleton h-4 w-32" />
+            <div class="skeleton h-7 w-28" />
+          </div>
+          <div class="card space-y-4 p-5">
+            <div class="skeleton h-5 w-24" />
+            <div v-for="i in 3" :key="i" class="space-y-2">
+              <div class="skeleton h-3 w-20" />
+              <div class="skeleton h-4 w-3/4" />
+            </div>
           </div>
         </div>
       </div>

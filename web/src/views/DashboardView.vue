@@ -234,7 +234,7 @@ onBeforeUnmount(health.stop)
           :key="s.key"
           :to="s.to"
           :aria-label="statSummary(s)"
-          class="card group relative flex flex-col gap-3 p-5 transition hover:border-brand-300 hover:shadow-md dark:hover:border-brand-700"
+          class="card card-link group relative flex flex-col gap-3 p-5"
         >
           <div class="flex items-start justify-between gap-3">
             <p class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ s.label }}</p>
@@ -252,7 +252,7 @@ onBeforeUnmount(health.stop)
           </div>
           <p class="text-muted flex items-center justify-between text-xs">
             <span>{{ statHint(s) || ' ' }}</span>
-            <AppIcon name="chevron-right" class="size-4 transition-transform group-hover:translate-x-0.5" />
+            <AppIcon name="chevron-right" class="size-4 transition-transform group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5" />
           </p>
         </RouterLink>
       </section>
@@ -278,8 +278,8 @@ onBeforeUnmount(health.stop)
               <div class="skeleton h-5 w-24" />
             </li>
           </ul>
-          <EmptyState v-else-if="recent.length === 0" title="No observations yet" icon="beaker">
-            Results recorded for patients appear here.
+          <EmptyState v-else-if="recent.length === 0" title="No observations yet" icon="beaker" illustrated>
+            Results recorded for patients appear here.<template v-if="auth.can('observations', 'create')"> Record the first one to get started.</template>
             <template v-if="auth.can('observations', 'create')" #actions>
               <RouterLink to="/observations/new" class="btn btn-primary"><AppIcon name="plus" class="size-4" /> New observation</RouterLink>
             </template>
@@ -288,7 +288,7 @@ onBeforeUnmount(health.stop)
             <li v-for="o in recent" :key="o.id">
               <RouterLink
                 :to="`/observations/${o.id}`"
-                class="flex flex-col gap-2 px-5 py-3.5 hover:bg-slate-50 focus-visible:-outline-offset-2 sm:flex-row sm:items-center sm:gap-4 dark:hover:bg-slate-800/50"
+                class="list-link flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-4"
               >
                 <div class="min-w-0 flex-1">
                   <p class="font-medium break-words text-slate-900 dark:text-white">{{ observationTitle(o) }}</p>
@@ -317,15 +317,15 @@ onBeforeUnmount(health.stop)
             </div>
             <ul class="p-2">
               <li v-for="a in actions" :key="a.to">
-                <RouterLink :to="a.to" class="group flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                  <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-brand-950/60 dark:group-hover:text-brand-300">
+                <RouterLink :to="a.to" class="list-link group flex items-center gap-3 rounded-lg px-3 py-2.5">
+                  <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 transition-colors group-focus-visible:bg-brand-50 group-focus-visible:text-brand-700 text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-brand-950/60 dark:group-focus-visible:bg-brand-950/60 dark:group-hover:text-brand-300 dark:group-focus-visible:text-brand-300">
                     <AppIcon :name="a.icon" class="size-5" />
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block text-sm font-medium text-slate-900 dark:text-white">{{ a.label }}</span>
                     <span class="text-muted block text-xs">{{ a.text }}</span>
                   </span>
-                  <AppIcon name="chevron-right" class="text-muted size-4" />
+                  <AppIcon name="chevron-right" class="text-muted size-4 transition-transform group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5" />
                 </RouterLink>
               </li>
             </ul>

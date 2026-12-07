@@ -64,6 +64,9 @@ export function createEndpoints(client: ApiClient) {
       remove: (id: string) => client.delete(`${V1}/patients/${seg(id)}`),
       observations: (id: string, q: Omit<ObservationQuery, 'patient'> = {}) =>
         client.get<Page<Observation>>(`${V1}/patients/${seg(id)}/observations`, { query: q as Query }),
+      /** The same route filtered to the vital-signs category, newest first. */
+      vitalSigns: (id: string, limit: number) =>
+        client.get<Page<Observation>>(`${V1}/patients/${seg(id)}/observations`, { query: { category: 'vital-signs', limit } }),
     },
     observations: {
       list: (q: ObservationQuery = {}) => client.get<Page<Observation>>(`${V1}/observations`, { query: q as Query }),
