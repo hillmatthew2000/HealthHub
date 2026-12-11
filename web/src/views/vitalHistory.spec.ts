@@ -404,6 +404,36 @@ describe('time range on the history page', () => {
   })
 })
 
+describe('blood pressure on the history page', () => {
+  const bp = (days: number, sys: number, dia: number): Observation => ({
+    ...heart(days, 0),
+    code: { coding: [{ system: LOINC, code: '85354-9', display: 'Blood pressure panel' }] },
+    valueQuantity: undefined,
+    component: [
+      { code: { coding: [{ system: LOINC, code: '8480-6' }] }, valueQuantity: { value: sys, unit: 'mm[Hg]' }, referenceRange: [{ high: { value: 130, unit: 'mm[Hg]' } }] },
+      { code: { coding: [{ system: LOINC, code: '8462-4' }] }, valueQuantity: { value: dia, unit: 'mm[Hg]' }, referenceRange: [{ high: { value: 85, unit: 'mm[Hg]' } }] },
+    ],
+  })
+
+  it('draws systolic and diastolic, and lists each reading as one value said "over"', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page([bp(0, 142, 84), bp(7, 138, 86), bp(40, 126, 80)]))
+    const el = await open(`/patients/${ID}/vitals/85354-9?system=${LOINC}&range=30d`)
+    const figure = el.querySelector('figure[data-history-chart]')!
+    expect(figure.querySelectorAll('svg path[stroke-dasharray]')).toHaveLength(1)
+    const legend = [...figure.querySelectorAll('[data-chart-legend] li')].map((li) => li.textContent!.trim())
+    expect(legend.slice(0, 2)).toEqual(['Systolic', 'Diastolic'])
+    const rows = [...el.querySelectorAll<HTMLElement>('tr[data-reading]')]
+    expect(rows).toHaveLength(2)
+    const value = rows[0]!.querySelector('[data-reading-value]')!
+    expect(value.textContent).toBe('142/84')
+    expect(value.getAttribute('aria-hidden')).toBe('true')
+    expect(value.nextElementSibling!.textContent).toBe('142 over 84')
+    expect(rows[0]!.querySelector('[data-reading-range]')!.textContent!.trim()).toBe('Systolic above')
+    expect(rows[1]!.querySelector('[data-reading-range]')!.textContent!.trim()).toBe('Systolic above, diastolic above')
+  })
+})
+
 describe('printing the history page', () => {
   it('names the patient on paper, offers Print, and draws the chart at the page width', async () => {
     vi.spyOn(api.patients, 'get').mockResolvedValue(jane)

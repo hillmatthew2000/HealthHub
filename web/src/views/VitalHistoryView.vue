@@ -190,6 +190,8 @@ const title = computed(() => whole.value.name || 'Vital sign history')
 const ready = computed(() => !!patient.value && (pagesLoaded.value > 0 || !!readingsError.value))
 const charted = computed(() => history.value.series[0]?.points.length ?? 0)
 const ranged = computed(() => history.value.series.some((s) => s.range))
+// Blood pressure: the value reads "142/84", said as "142 over 84".
+const pressure = computed(() => history.value.series.length === 2)
 const words = computed(() => rangeWords(range.value))
 // Older readings to offer: every page for All, else only while the range is not filled.
 const offerOlder = computed(() => (start.value === undefined ? more.value : !covered.value))
@@ -210,7 +212,8 @@ function olderClick(): void {
 function rangeCell(r: VitalReading): { text: string; side?: 'high' | 'low' } {
   if (!r.outside) return { text: 'Not compared' }
   if (!r.outside.length) return { text: 'Within' }
-  const text = r.outside.map((o) => `${o.label ? `${o.label} ` : ''}${o.side === 'high' ? 'above' : 'below'}`).join(', ')
+  // "Systolic above, diastolic above": sentence case, so only the first word is capitalized.
+  const text = r.outside.map((o) => `${o.label ? `${o.label.toLowerCase()} ` : ''}${o.side === 'high' ? 'above' : 'below'}`).join(', ')
   return { text: text.charAt(0).toUpperCase() + text.slice(1), side: r.outside[0]!.side }
 }
 </script>
@@ -299,7 +302,11 @@ function rangeCell(r: VitalReading): { text: string; side?: 'high' | 'low' } {
                   </td>
                   <td role="cell" data-label="Value">
                     <span class="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1 md:justify-start print:justify-start">
-                      <span v-if="r.value" class="font-mono whitespace-nowrap tabular-nums" data-reading-value>{{ r.value }}</span>
+                      <template v-if="r.value && pressure && r.value.includes('/')">
+                        <span class="font-mono whitespace-nowrap tabular-nums" aria-hidden="true" data-reading-value>{{ r.value }}</span>
+                        <span class="sr-only">{{ r.value.replace('/', ' over ') }}</span>
+                      </template>
+                      <span v-else-if="r.value" class="font-mono whitespace-nowrap tabular-nums" data-reading-value>{{ r.value }}</span>
                       <span v-else class="text-muted whitespace-nowrap">No value</span>
                       <StatusBadge v-if="r.abnormal" tone="danger">Abnormal</StatusBadge>
                     </span>
