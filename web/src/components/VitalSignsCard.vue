@@ -3,8 +3,9 @@ import { computed } from 'vue'
 import type { Observation, Page } from '@/api/types'
 import { formatRelative } from '@/lib/format'
 import { useNow } from '@/lib/now'
-import { summarizeVitals, trendText, vitalSentence, type VitalSummary } from '@/lib/vitals'
+import { outsideBySide, rangeText, summarizeVitals, trendText, vitalSentence, type VitalSummary } from '@/lib/vitals'
 import AppIcon from './AppIcon.vue'
+import RangeKey from './RangeKey.vue'
 import RelativeTime from './RelativeTime.vue'
 import StatusBadge from './StatusBadge.vue'
 import VitalTrend from './VitalTrend.vue'
@@ -27,6 +28,16 @@ const hasTrend = (v: VitalSummary) => v.series.some((s) => s.trend)
 function label(v: VitalSummary): string {
   const text = trendText(v)
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+// The normal range under the line, when a trend line shades one.
+const range = (v: VitalSummary) => (hasTrend(v) ? rangeText(v.series) : '')
+// Readings drawn above or below it, as the triangles on the line show.
+function outside(v: VitalSummary): { side: 'high' | 'low'; text: string }[] {
+  const n = outsideBySide(v.series)
+  return [
+    ...(n.high ? [{ side: 'high' as const, text: `${n.high} above` }] : []),
+    ...(n.low ? [{ side: 'low' as const, text: `${n.low} below` }] : []),
+  ]
 }
 </script>
 
@@ -57,8 +68,18 @@ function label(v: VitalSummary): string {
             </p>
             <VitalTrend v-if="hasTrend(v)" :series="v.series" />
           </div>
-          <p class="text-muted mt-auto text-xs" aria-hidden="true" data-vital-trend-text>{{ label(v) }}</p>
           <p class="sr-only" data-vital-sentence>{{ vitalSentence(v, formatRelative(v.latest.effectiveDateTime, now)) }}</p>
+          <div class="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+            <div class="min-w-0 space-y-0.5 text-xs" aria-hidden="true">
+              <p class="text-muted" data-vital-trend-text>{{ label(v) }}</p>
+              <p v-if="range(v)" class="text-muted flex flex-wrap items-center gap-x-1.5 gap-y-0.5" data-vital-range>
+                <span class="inline-flex items-center gap-1.5"><RangeKey kind="band" />Normal {{ range(v) }}</span>
+                <span v-for="o in outside(v)" :key="o.side" class="inline-flex items-center gap-1" data-vital-outside
+                  ><RangeKey :kind="o.side" />{{ o.text }}</span
+                >
+              </p>
+            </div>
+          </div>
         </li>
       </ul>
       <p v-if="partial" class="text-muted mt-3 text-xs" data-vitals-partial>From the {{ page!.data.length }} most recent readings.</p>
