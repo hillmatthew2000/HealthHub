@@ -228,6 +228,41 @@
       border-color: Highlight;
     }
   }
+  /* A row of choices that reads as one control (SegmentedChoice): as tall
+     as a button, filling the width on phones. The choice that is on takes
+     the brand fill; focus rings the choice itself. If the labels cannot fit
+     on one line, as with wider text spacing, the row wraps. */
+  .segmented {
+    @apply min-w-0 print:hidden;
+  }
+  .segmented-row {
+    @apply flex w-full flex-wrap rounded-lg border border-slate-300 bg-white p-0.5 shadow-sm sm:inline-flex sm:w-auto sm:gap-0.5
+      dark:border-slate-700 dark:bg-slate-900;
+  }
+  .segment {
+    @apply relative flex-1 sm:flex-none;
+  }
+  .segment > span {
+    @apply flex min-h-[2.125rem] cursor-pointer items-center justify-center rounded-md border border-transparent px-1.5 text-sm font-medium
+      whitespace-nowrap text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 sm:px-3
+      dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white dark:active:bg-slate-700;
+  }
+  .segment > input:checked + span {
+    @apply bg-brand-600 text-white hover:bg-brand-600 dark:bg-brand-400 dark:text-slate-950 dark:hover:bg-brand-400 dark:hover:text-slate-950;
+  }
+  .segment > input:focus-visible + span {
+    @apply outline-2 outline-offset-2 outline-brand-600 dark:outline-brand-400;
+  }
+  /* In Windows high contrast the fill is replaced, so the choice that is on
+     takes the system's selection colors instead. */
+  @media (forced-colors: active) {
+    .segment > input:checked + span {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
   .form-actions {
     @apply flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end;
   }

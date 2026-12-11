@@ -229,6 +229,181 @@ describe('vital sign history page', () => {
   })
 })
 
+describe('time range on the history page', () => {
+  const radios = (el: HTMLElement) => [...el.querySelectorAll<HTMLInputElement>('[data-range-control] input[type="radio"]')]
+  const choose = async (el: HTMLElement, label: string) => {
+    const input = radios(el).find((r) => r.closest('label')!.textContent!.trim() === label)!
+    input.click()
+    await settle()
+    await settle()
+  }
+  const values = (el: HTMLElement) => [...el.querySelectorAll('tr[data-reading] [data-reading-value]')].map((v) => v.textContent)
+  const query = () => mounted!.router.currentRoute.value.query
+
+  it('is a named group of radio buttons, on All until another is chosen', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(readings()))
+    const el = await open(historyPath)
+    const group = el.querySelector('fieldset[data-range-control]')!
+    expect(group.querySelector('legend')!.textContent).toBe('Time range')
+    expect(radios(el).map((r) => r.closest('label')!.textContent!.trim())).toEqual(['7 days', '30 days', '90 days', '1 year', 'All'])
+    expect(new Set(radios(el).map((r) => r.name)).size).toBe(1)
+    expect(radios(el).find((r) => r.checked)!.value).toBe('all')
+    // Hidden on paper, where the readings count says the range instead.
+    expect(group.classList.contains('segmented')).toBe(true)
+  })
+
+  it('narrows the chart and the table to the range, keeps it in the query, and loads nothing more', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const list = vi.spyOn(api.patients, 'observations').mockResolvedValue(page(readings()))
+    const el = await open(historyPath)
+    expect(values(el)).toEqual(['72', '104', '58', '80'])
+
+    await choose(el, '7 days')
+    expect(query()).toEqual({ system: LOINC, range: '7d' })
+    expect(values(el)).toEqual(['72'])
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('1 reading in the last 7 days')
+    // One reading makes no chart.
+    expect(el.querySelector('[data-no-chart]')).not.toBeNull()
+    expect(el.querySelector('caption')!.textContent).toBe('Heart rate readings in the last 7 days, newest first')
+    // The reading entered in error 5 days ago falls in the range, so it is counted.
+    expect(el.querySelector('[data-excluded]')!.textContent).toContain('1 reading entered in error')
+
+    await choose(el, '30 days')
+    expect(query().range).toBe('30d')
+    expect(values(el)).toEqual(['72', '104', '58'])
+    expect(el.querySelector('[data-chart-summary]')!.textContent).toContain('3 readings from')
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('3 readings in the last 30 days')
+
+    // All takes the range out of the query.
+    await choose(el, 'All')
+    expect(query()).toEqual({ system: LOINC })
+    expect(values(el)).toEqual(['72', '104', '58', '80'])
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens on the range in the query, and on All for one it does not know', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(readings()))
+    const el = await open(`${historyPath}&range=30d`)
+    expect(radios(el).find((r) => r.checked)!.value).toBe('30d')
+    expect(values(el)).toEqual(['72', '104', '58'])
+
+    mounted!.unmount()
+    const el2 = await open(`${historyPath}&range=fortnight`)
+    expect(radios(el2).find((r) => r.checked)!.value).toBe('all')
+    expect(values(el2)).toHaveLength(4)
+  })
+
+  it('keeps the range when going back from a reading', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'list').mockResolvedValue({ data: [jane], page: 1, limit: 100, total: 1, totalPages: 1 })
+    const list = readings()
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(list))
+    vi.spyOn(api.observations, 'get').mockResolvedValue(list[0]!)
+    const el = await open(historyPath)
+    await choose(el, '30 days')
+    el.querySelector<HTMLAnchorElement>('tr[data-reading] a')!.click()
+    await settle()
+    expect(mounted!.router.currentRoute.value.path).toBe(`/observations/${list[0]!.id}`)
+    mounted!.router.back()
+    await settle()
+    await settle()
+    expect(query().range).toBe('30d')
+    expect(radios(mounted!.el).find((r) => r.checked)!.value).toBe('30d')
+    expect(values(mounted!.el)).toEqual(['72', '104', '58'])
+  })
+
+  it('loads older pages until the readings reach the start of a wider range', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    // A reading a day for 400 days, a hundred to a page.
+    const all = Array.from({ length: 400 }, (_, i) => heart(i + 1, 70))
+    let release: (() => void) | undefined
+    const list = vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => {
+      const p = q?.page ?? 1
+      if (p === 2) await new Promise<void>((r) => (release = r))
+      return page(all.slice((p - 1) * 100, p * 100), 400, p)
+    })
+    const el = await open(historyPath)
+
+    // 90 days are on the first page: nothing more to load, and no Show older readings.
+    await choose(el, '90 days')
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('89 readings in the last 90 days')
+    expect(byText(el, 'button', 'Show older readings')).toBeUndefined()
+
+    // A year needs older pages. Placeholders show meanwhile.
+    await choose(el, '1 year')
+    const busy = el.querySelector('[data-range-loading]')!
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    expect(busy.getAttribute('aria-label')).toBe('Loading readings from the last year')
+    expect(el.querySelector('tr[data-reading]')).toBeNull()
+    release!()
+    for (let i = 0; i < 4; i++) await settle()
+    // Up to the page whose oldest reading is older than a year, and no further.
+    expect(list.mock.calls.map((c) => c[1]?.page)).toEqual([1, 2, 3, 4])
+    expect(el.querySelector('[data-range-loading]')).toBeNull()
+    const start = new Date()
+    start.setFullYear(start.getFullYear() - 1)
+    const inYear = all.filter((o) => Date.parse(o.effectiveDateTime) >= start.getTime()).length
+    expect(inYear).toBeGreaterThan(360)
+    expect(el.querySelectorAll('tr[data-reading]')).toHaveLength(inYear)
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe(`${inYear} readings in the last year`)
+    expect(byText(el, 'button', 'Show older readings')).toBeUndefined()
+
+    // Every page is loaded now, so All lists them all.
+    await choose(el, 'All')
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('400 readings')
+  })
+
+  it('says when a range has no readings, with the latest date and a way to every reading', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page([heart(40, 72), heart(50, 70)]))
+    const el = await open(`${historyPath}&range=30d`)
+    const empty = el.querySelector('[data-range-empty]')!
+    expect(empty.textContent).toContain('No readings in the last 30 days')
+    expect(empty.textContent).toContain('The latest reading for Jane Doe was taken on')
+    // Still the sign's page: its name, and the control to pick another range.
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('Heart rate')
+    expect(el.querySelector('[data-range-control]')).not.toBeNull()
+    expect(el.querySelector('table')).toBeNull()
+
+    byText<HTMLButtonElement>(empty, 'button', 'Show all readings')!.click()
+    await settle()
+    await settle()
+    expect(query()).toEqual({ system: LOINC })
+    expect(el.querySelectorAll('tr[data-reading]')).toHaveLength(2)
+    // The button went away with the message; focus is on the range control, now All.
+    expect(document.activeElement).toBe(radios(el).find((r) => r.value === 'all'))
+  })
+
+  it('says older readings could not be loaded for a range, with Try again', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    const first = Array.from({ length: 100 }, (_, i) => heart(i * 0.1, 70))
+    const second = [heart(20, 66), heart(40, 64)]
+    const unavailable = new ApiError({ type: 'about:blank', title: 'Service Unavailable', status: 503, code: 'unavailable', detail: 'Try again shortly.', requestId: 'r' })
+    let fail = true
+    vi.spyOn(api.patients, 'observations').mockImplementation(async (_id, q) => {
+      if (q?.page === 2) {
+        if (fail) throw unavailable
+        return page(second, 102, 2)
+      }
+      return page(first, 102)
+    })
+    const el = await open(`${historyPath}&range=30d`)
+    // What is loaded shows, and the page says the rest could not be.
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('Newest 100 in the last 30 days')
+    expect(el.querySelector('[role="alert"]')!.textContent).toBe('Older readings could not be loaded.')
+    fail = false
+    byText<HTMLButtonElement>(el, 'button', 'Try again')!.click()
+    await settle()
+    await settle()
+    expect(el.querySelector('[data-readings-count]')!.textContent!.trim()).toBe('101 readings in the last 30 days')
+    expect(el.querySelector('[aria-live="polite"]')!.textContent).toBe('Showing 101 readings in the last 30 days.')
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+  })
+})
+
 describe('links to the history', () => {
   it('gives each coded sign on the overview a History link after its sentence', async () => {
     vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
