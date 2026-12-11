@@ -259,12 +259,14 @@ onBeforeUnmount(health.stop)
 
       <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section v-if="canObservations" class="card overflow-hidden lg:col-span-2" aria-labelledby="recent-title">
-          <div class="card-header">
-            <div>
+          <!-- One row at every width: wrapped under the description, the
+               link's padding left it indented from the title on phones. -->
+          <div class="card-header flex-nowrap items-start" data-recent-header>
+            <div class="min-w-0">
               <h2 id="recent-title" class="card-title">Recent observations</h2>
               <p class="text-muted text-sm">The latest results recorded, newest first.</p>
             </div>
-            <RouterLink to="/observations" class="btn btn-ghost btn-sm">
+            <RouterLink to="/observations" class="btn btn-ghost btn-sm -my-1 shrink-0">
               View all <AppIcon name="chevron-right" class="size-4" />
             </RouterLink>
           </div>

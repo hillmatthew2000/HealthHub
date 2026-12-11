@@ -62,4 +62,16 @@ describe('dashboard totals', () => {
     expect(mounted.el.querySelector('[data-stats-status]')!.textContent).toContain('Staff accounts unavailable.')
     expect(byText(mounted.el, 'a', 'Staff accounts')!.getAttribute('aria-label')).toBe('Staff accounts: unavailable')
   })
+
+  it('keeps View all beside the Recent observations title, so it never wraps indented under it', async () => {
+    vi.spyOn(api.patients, 'list').mockResolvedValue(pageOf<Patient>([], 2))
+    vi.spyOn(api.observations, 'list').mockResolvedValue(pageOf<Observation>([], 0))
+    vi.spyOn(api.users, 'list').mockResolvedValue(pageOf<UserInfo>([], 1))
+    mounted = await openInLayout('/dash', { dash: DashboardView })
+    await settle()
+    const header = mounted.el.querySelector('[data-recent-header]')!
+    expect(header.classList).toContain('flex-nowrap')
+    expect(header.firstElementChild!.classList).toContain('min-w-0')
+    expect(byText(header, 'a', 'View all')!.classList).toContain('shrink-0')
+  })
 })
