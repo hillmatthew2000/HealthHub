@@ -68,3 +68,63 @@ export function trianglePath(side: OutOfRange, x: number, y: number, r: number):
     ? `M${f(x)} ${f(y - r)}L${f(x + r)} ${f(y + h)}L${f(x - r)} ${f(y + h)}Z`
     : `M${f(x)} ${f(y + r)}L${f(x + r)} ${f(y - h)}L${f(x - r)} ${f(y - h)}Z`
 }
+
+export interface Point {
+  x: number
+  y: number
+}
+
+/** Where a label sits: x and the text baseline y, and which end of the text x is. */
+export interface LabelSpot {
+  x: number
+  y: number
+  anchor: 'start' | 'end'
+}
+
+/** Roughly how wide a label of 11 pixel text is. */
+const CHAR_WIDTH = 6.2
+
+/**
+ * Where to put the label of a normal range edge at edgeY, such as
+ * "Systolic 130", so it does not sit on a line or a reading: just above the
+ * edge at the right of the plot, else at the left, else just below it,
+ * right then left. Lines are polylines in plot coordinates. If none of
+ * these is clear, the first.
+ */
+export function edgeLabelSpot(
+  text: string,
+  edgeY: number,
+  plot: { left: number; right: number; top: number; bottom: number },
+  lines: readonly (readonly Point[])[],
+): LabelSpot {
+  const width = text.length * CHAR_WIDTH
+  // A reading's dot or triangle reaches about this far from its point.
+  const clearance = 5
+  const spots: LabelSpot[] = [
+    { x: plot.right - 4, y: edgeY - 4, anchor: 'end' },
+    { x: plot.left + 4, y: edgeY - 4, anchor: 'start' },
+    { x: plot.right - 4, y: edgeY + 13, anchor: 'end' },
+    { x: plot.left + 4, y: edgeY + 13, anchor: 'start' },
+  ]
+  const clear = (s: LabelSpot) => {
+    const x0 = (s.anchor === 'end' ? s.x - width : s.x) - clearance
+    const x1 = (s.anchor === 'end' ? s.x : s.x + width) + clearance
+    // From the cap height to just under the baseline.
+    const y0 = s.y - 10 - clearance
+    const y1 = s.y + 2 + clearance
+    if (s.y - 10 < plot.top || s.y + 2 > plot.bottom) return false
+    const inside = (p: Point) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1
+    return lines.every((line) =>
+      line.every((p, i) => {
+        if (inside(p)) return false
+        const q = line[i + 1]
+        if (!q) return true
+        // Points along the segment, a few pixels apart.
+        const steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 3)
+        for (let k = 1; k < steps; k++) if (inside({ x: p.x + ((q.x - p.x) * k) / steps, y: p.y + ((q.y - p.y) * k) / steps })) return false
+        return true
+      }),
+    )
+  }
+  return spots.find(clear) ?? spots[0]!
+}

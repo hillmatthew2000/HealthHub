@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { niceTicks, tickLabels, trianglePath, valueExtent } from '@/lib/chart'
+import { edgeLabelSpot, niceTicks, tickLabels, trianglePath, valueExtent } from '@/lib/chart'
 import { formatDateTime } from '@/lib/format'
 import { historySummary, outsideBySide, rangeText, type VitalSeries } from '@/lib/vitals'
 import RangeKey from './RangeKey.vue'
@@ -75,6 +75,8 @@ const chart = computed(() => {
   })
 
   const bp = drawn.value.length > 1
+  const lineSeries = drawn.value.map((s) => s.points.map((p) => ({ x: x(p.at), y: y(p.value), out: p.out })))
+  const plot = { left, right: left + plotW, top, bottom: top + plotH }
   const bands = drawn.value.flatMap((s, i) => {
     if (!s.range) return []
     const hi = s.range.high !== undefined ? y(s.range.high) : top
@@ -82,7 +84,11 @@ const chart = computed(() => {
     const edges = [
       ...(s.range.high !== undefined ? [{ y: hi, value: s.range.high }] : []),
       ...(s.range.low !== undefined ? [{ y: lo, value: s.range.low }] : []),
-    ].map((e) => ({ ...e, label: bp ? `${s.label} ${e.value}` : '' }))
+    ].map((e) => {
+      const label = bp ? `${s.label} ${e.value}` : ''
+      // Beside the edge where no line or reading runs under the words.
+      return { ...e, label, spot: label ? edgeLabelSpot(label, e.y, plot, lineSeries) : undefined }
+    })
     return [{ key: s.label || String(i), y: Math.min(hi, lo), height: Math.max(1, Math.abs(lo - hi)), edges }]
   })
 
@@ -90,7 +96,7 @@ const chart = computed(() => {
   // readings outside the range are always drawn.
   const dots = drawn.value[0]!.points.length <= Math.floor(plotW / 10)
   const lines = drawn.value.map((s, i) => {
-    const pts = s.points.map((p) => ({ x: x(p.at), y: y(p.value), out: p.out }))
+    const pts = lineSeries[i]!
     return {
       key: s.label || String(i),
       secondary: i > 0,
@@ -169,15 +175,6 @@ const tip = computed(() => {
           <rect :x="chart.left" :y="b.y" :width="chart.plotW" :height="b.height" fill="currentColor" fill-opacity="0.12" />
           <template v-for="e in b.edges" :key="e.y">
             <line :x1="chart.left" :x2="chart.left + chart.plotW" :y1="e.y" :y2="e.y" stroke="currentColor" stroke-opacity="0.55" />
-            <text
-              v-if="e.label"
-              :x="chart.left + chart.plotW - 4"
-              :y="e.y - 4"
-              text-anchor="end"
-              class="fill-slate-600 text-[11px] forced-colors:fill-[CanvasText] dark:fill-slate-400"
-            >
-              {{ e.label }}
-            </text>
           </template>
         </g>
 
@@ -251,6 +248,26 @@ const tip = computed(() => {
             />
           </template>
         </g>
+        <!-- The range edges' names, last so nothing is drawn over them. Each
+             sits where no line runs, with a halo of the card's color in
+             case none is clear. -->
+        <template v-for="b in chart.bands" :key="`edge-labels-${b.key}`">
+          <template v-for="e in b.edges" :key="e.y">
+            <text
+              v-if="e.spot"
+              :x="e.spot.x"
+              :y="e.spot.y"
+              :text-anchor="e.spot.anchor"
+              stroke-width="3"
+              stroke-linejoin="round"
+              paint-order="stroke"
+              class="fill-slate-600 stroke-white text-[11px] forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas] dark:fill-slate-400 dark:stroke-slate-900"
+              data-range-edge-label
+            >
+              {{ e.label }}
+            </text>
+          </template>
+        </template>
       </svg>
 
       <div

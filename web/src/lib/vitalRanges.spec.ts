@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Observation, ReferenceRange } from '@/api/types'
-import { niceTicks, tickLabels, trianglePath, valueExtent } from './chart'
+import { edgeLabelSpot, niceTicks, tickLabels, trianglePath, valueExtent } from './chart'
 import {
   historySummary,
   outOfRange,
@@ -245,5 +245,38 @@ describe('chart helpers', () => {
   it('points the triangle the way the reading is out', () => {
     expect(trianglePath('high', 10, 10, 5)).toBe('M10 5L15 14.5L5 14.5Z')
     expect(trianglePath('low', 10, 10, 5)).toBe('M10 15L15 5.5L5 5.5Z')
+  })
+})
+
+describe('range edge labels', () => {
+  const plot = { left: 40, right: 640, top: 10, bottom: 230 }
+  const label = 'Systolic 130' // about 74 pixels wide
+
+  it('sits above the edge at the right when nothing is drawn there', () => {
+    const flat = [{ x: 40, y: 200 }, { x: 640, y: 200 }]
+    expect(edgeLabelSpot(label, 100, plot, [flat])).toEqual({ x: 636, y: 96, anchor: 'end' })
+  })
+
+  it('moves to the left when a line runs under the words at the right', () => {
+    // Rising through the edge near the right end, as a systolic line that crosses its limit.
+    const rising = [{ x: 40, y: 200 }, { x: 560, y: 120 }, { x: 640, y: 80 }]
+    expect(edgeLabelSpot(label, 100, plot, [rising])).toEqual({ x: 44, y: 96, anchor: 'start' })
+  })
+
+  it('goes below the edge when the lines run just above it at both ends', () => {
+    const above = [{ x: 40, y: 92 }, { x: 640, y: 92 }]
+    expect(edgeLabelSpot(label, 100, plot, [above])).toEqual({ x: 636, y: 113, anchor: 'end' })
+  })
+
+  it('keeps a reading clear of the words, not only the line between readings', () => {
+    const dot = [{ x: 600, y: 96 }]
+    expect(edgeLabelSpot(label, 100, plot, [dot]).anchor).toBe('start')
+  })
+
+  it('stays inside the plot, and falls back to the right when nowhere is clear', () => {
+    // An edge at the very top has no room above it.
+    expect(edgeLabelSpot(label, 12, plot, [])).toEqual({ x: 636, y: 25, anchor: 'end' })
+    const busy = [{ x: 40, y: 96 }, { x: 640, y: 96 }, { x: 640, y: 113 }, { x: 40, y: 113 }]
+    expect(edgeLabelSpot(label, 100, plot, [busy])).toEqual({ x: 636, y: 96, anchor: 'end' })
   })
 })
