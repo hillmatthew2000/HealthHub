@@ -19,7 +19,13 @@ describe('checkboxes and radio buttons', () => {
       [...src.matchAll(/<input\b[^>]*type="(?:checkbox|radio)"[^>]*>/g)].map((m) => ({ file, tag: m[0] })),
     )
     expect(inputs.length).toBeGreaterThan(0)
-    for (const { file, tag } of inputs) expect(tag, file).toMatch(/class="[^"]*\bcheckbox\b/)
+    // A segmented control hides its radio buttons and draws each choice as
+    // its label, styled by .segment in style.css; the rest use .checkbox.
+    for (const { file, tag } of inputs) {
+      if (file.endsWith('/SegmentedChoice.vue')) expect(tag, file).toMatch(/class="sr-only"/)
+      else expect(tag, file).toMatch(/class="[^"]*\bcheckbox\b/)
+    }
+    expect(sources['/src/components/SegmentedChoice.vue']).toMatch(/<label[^>]*class="segment"/)
   })
 })
 

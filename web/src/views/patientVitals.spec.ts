@@ -125,7 +125,7 @@ describe('patient record vital signs', () => {
     expect(lines).toHaveLength(2)
     expect(lines[1]!.getAttribute('stroke-dasharray')).toBeTruthy()
     // Two readings: no line, only how many.
-    expect(rr!.querySelector('svg')).toBeNull()
+    expect(rr!.querySelector('svg[data-vital-trend]')).toBeNull()
     expect(rr!.querySelector('[data-vital-trend-text]')!.textContent).toBe('One reading')
   })
 
@@ -202,5 +202,30 @@ describe('patient record vital signs', () => {
     await settle()
     expect(signs).toHaveBeenCalledTimes(1)
     expect(tiles(el)).toHaveLength(3)
+  })
+
+  it('shades the normal range on the line, marks readings outside it, and says both', async () => {
+    const range = [{ low: { value: 60, unit: '/min' }, high: { value: 100, unit: '/min' } }]
+    const hr = (hours: number, value: number) => reading('8867-4', 'Heart rate', hours, { valueQuantity: { value, unit: '/min' }, referenceRange: range })
+    stub(async () => page([hr(2, 72), hr(30, 104), hr(60, 58), hr(90, 80)]))
+    const el = await open()
+    const [tile] = tiles(el)
+    const line = tile!.querySelector('svg[data-vital-trend]')!
+    expect(line.querySelectorAll('[data-range-band]')).toHaveLength(1)
+    expect(line.querySelectorAll('[data-out-of-range]')).toHaveLength(2)
+    const text = tile!.querySelector('[data-vital-range]')!
+    expect(text.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect([...text.children].map((c) => c.textContent!.trim())).toEqual(['Normal 60 to 100', '1 above', '1 below'])
+    expect([...text.querySelectorAll('[data-vital-outside] svg')].map((s) => s.getAttribute('data-key'))).toEqual(['high', 'low'])
+    expect(tile!.querySelector('[data-vital-sentence]')!.textContent).toBe(
+      '72 per minute, taken 2 hours ago, trend falling over 4 readings, normal range 60 to 100 per minute, 2 of 4 readings outside it.',
+    )
+  })
+
+  it('draws no band and says no range when none is recorded', async () => {
+    stub(async () => page(vitalsData))
+    const el = await open()
+    expect(card(el).querySelector('[data-range-band]')).toBeNull()
+    expect(card(el).querySelector('[data-vital-range]')).toBeNull()
   })
 })

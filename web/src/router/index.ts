@@ -46,6 +46,13 @@ const routes: RouteRecordRaw[] = [
         meta: { perm: ['patients', 'update'], title: 'Edit patient' },
       },
       {
+        path: 'patients/:id/vitals/:code',
+        name: 'patient-vital',
+        component: () => import('@/views/VitalHistoryView.vue'),
+        props: true,
+        meta: { perm: ['observations', 'read'], title: 'Vital sign history' },
+      },
+      {
         path: 'observations',
         name: 'observations',
         component: () => import('@/views/ObservationsView.vue'),
