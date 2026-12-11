@@ -334,7 +334,7 @@ function onTabKey(e: KeyboardEvent): void {
       </div>
 
       <div v-show="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid grid-cols-1 gap-6 lg:grid-cols-3 print:!grid print:grid-cols-3 print:gap-4">
-        <VitalSignsCard v-if="canObservations" class="lg:col-span-3 print:col-span-3" :page="vitals" :error="vitalsError" @retry="loadVitals" />
+        <VitalSignsCard v-if="canObservations" class="lg:col-span-3 print:col-span-3" :patient-id="patient.id" :page="vitals" :error="vitalsError" @retry="loadVitals" />
         <section class="card lg:col-span-2 print:col-span-2" aria-labelledby="demo-title">
           <div class="card-header"><h2 id="demo-title" class="card-title">Demographics</h2></div>
           <div class="card-body space-y-6">

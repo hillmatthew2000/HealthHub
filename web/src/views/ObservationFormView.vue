@@ -20,6 +20,7 @@ import {
 } from '@/lib/observationForm'
 import { usePatientNames } from '@/lib/patientNames'
 import { usePrint } from '@/lib/print'
+import { vitalCodeOf, vitalHistoryPath } from '@/lib/vitals'
 import { qs } from '@/lib/query'
 import { useFieldValidation } from '@/lib/fieldValidation'
 import { snapshot, useUnsavedChanges } from '@/lib/unsavedChanges'
@@ -218,6 +219,13 @@ const fromPatient = computed(() => {
   const id = qs(route.query, 'patient')
   return !isEdit.value && isUuid(id) ? id : ''
 })
+// A vital sign reading links to that sign's history for the patient.
+const historyLink = computed(() => {
+  const o = original.value
+  const id = o ? observationPatientId(o) : undefined
+  const code = o ? vitalCodeOf(o) : undefined
+  return id && code && auth.can('patients', 'read') ? vitalHistoryPath(id, { code }) : undefined
+})
 const backTo = computed(() => (fromPatient.value ? `/patients/${fromPatient.value}` : '/observations'))
 const backLabel = computed(() => {
   if (!fromPatient.value) return 'Observations'
@@ -248,6 +256,9 @@ const backLabel = computed(() => {
         </template>
         <RouterLink v-if="original && form.patientId && auth.can('patients', 'read')" :to="`/patients/${form.patientId}`" class="btn btn-secondary">
           <AppIcon name="user" class="size-4" /> Patient
+        </RouterLink>
+        <RouterLink v-if="historyLink" :to="historyLink" class="btn btn-secondary" data-history-link>
+          <AppIcon name="heart" class="size-4" /> History<span class="sr-only">{{ ` of ${observationTitle(original!)}` }}</span>
         </RouterLink>
         <button v-if="original" type="button" class="btn btn-secondary max-sm:hidden" @click="print">
           <AppIcon name="printer" class="size-4" /> Print

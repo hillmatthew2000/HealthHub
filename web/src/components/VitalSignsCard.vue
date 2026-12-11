@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Observation, Page } from '@/api/types'
 import { formatRelative } from '@/lib/format'
 import { useNow } from '@/lib/now'
-import { outsideBySide, rangeText, summarizeVitals, trendText, vitalSentence, type VitalSummary } from '@/lib/vitals'
+import { outsideBySide, rangeText, summarizeVitals, trendText, vitalHistoryPath, vitalSentence, type VitalSummary } from '@/lib/vitals'
 import AppIcon from './AppIcon.vue'
 import RangeKey from './RangeKey.vue'
 import RelativeTime from './RelativeTime.vue'
@@ -15,8 +15,9 @@ import VitalTrend from './VitalTrend.vue'
 // while it loads, or if it fails, the rest of the record is already there.
 // Each sign is a list item whose visible parts are hidden from screen
 // readers, which hear one sentence instead: "72 per minute, taken 12
-// minutes ago, trend rising over 5 readings."
-const props = defineProps<{ page: Page<Observation> | null | undefined; error: boolean }>()
+// minutes ago, trend rising over 5 readings." A History link after it opens
+// the sign's full history.
+const props = defineProps<{ patientId: string; page: Page<Observation> | null | undefined; error: boolean }>()
 defineEmits<{ retry: [] }>()
 
 const now = useNow()
@@ -79,6 +80,13 @@ function outside(v: VitalSummary): { side: 'high' | 'low'; text: string }[] {
                 >
               </p>
             </div>
+            <RouterLink
+              v-if="vitalHistoryPath(patientId, v)"
+              :to="vitalHistoryPath(patientId, v)!"
+              class="link -my-1 inline-flex min-h-6 items-center gap-0.5 py-1 text-xs font-medium print:hidden"
+              data-vital-history
+              ><span class="sr-only">{{ `${v.name} ` }}</span>History<AppIcon name="chevron-right" class="size-3.5"
+            /></RouterLink>
           </div>
         </li>
       </ul>

@@ -125,7 +125,7 @@ describe('patient record vital signs', () => {
     expect(lines).toHaveLength(2)
     expect(lines[1]!.getAttribute('stroke-dasharray')).toBeTruthy()
     // Two readings: no line, only how many.
-    expect(rr!.querySelector('svg')).toBeNull()
+    expect(rr!.querySelector('svg[data-vital-trend]')).toBeNull()
     expect(rr!.querySelector('[data-vital-trend-text]')!.textContent).toBe('One reading')
   })
 
