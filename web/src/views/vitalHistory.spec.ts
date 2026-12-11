@@ -404,6 +404,37 @@ describe('time range on the history page', () => {
   })
 })
 
+describe('printing the history page', () => {
+  it('names the patient on paper, offers Print, and draws the chart at the page width', async () => {
+    vi.spyOn(api.patients, 'get').mockResolvedValue(jane)
+    vi.spyOn(api.patients, 'observations').mockResolvedValue(page(readings()))
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const el = await open(historyPath)
+    const banner = el.querySelector('[data-print-banner]')!
+    expect(banner.classList.contains('print:block')).toBe(true)
+    expect(banner.textContent).toContain('HealthHub vital sign history for Jane Doe')
+
+    const svg = () => el.querySelector('figure[data-history-chart] svg')!
+    const before = svg().getAttribute('width')
+    byText<HTMLButtonElement>(el, 'button', 'Print')!.click()
+    await flush()
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(banner.textContent).toContain(', printed ')
+    // The chart's own print listener redraws it for paper.
+    window.dispatchEvent(new Event('beforeprint'))
+    await flush()
+    expect(svg().getAttribute('width')).toBe('680')
+    window.dispatchEvent(new Event('afterprint'))
+    await flush()
+    expect(svg().getAttribute('width')).toBe(before)
+    // The hover tip and its guide are screen only.
+    svg().dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 0 }))
+    await flush()
+    expect(el.querySelector('[data-chart-tip]')!.classList.contains('print:hidden')).toBe(true)
+    expect(el.querySelector('[data-crosshair]')!.classList.contains('print:hidden')).toBe(true)
+  })
+})
+
 describe('links to the history', () => {
   it('gives each coded sign on the overview a History link after its sentence', async () => {
     vi.spyOn(api.patients, 'get').mockResolvedValue(jane)

@@ -14,6 +14,7 @@ import {
   readingsSince,
   type HistoryRange,
 } from '@/lib/historyRange'
+import { usePrint } from '@/lib/print'
 import { compactQuery, focusFirstVisible, qs, replaceQuery } from '@/lib/query'
 import { vitalHistory, type VitalReading } from '@/lib/vitals'
 import AppIcon from '@/components/AppIcon.vue'
@@ -44,6 +45,7 @@ import VitalHistoryChart from '@/components/VitalHistoryChart.vue'
 const props = defineProps<{ id: string; code: string }>()
 const route = useRoute()
 const router = useRouter()
+const { printedAt, print } = usePrint()
 
 /** The most the API returns in one page. */
 const PAGE_SIZE = 100
@@ -225,6 +227,10 @@ function rangeCell(r: VitalReading): { text: string; side?: 'high' | 'low' } {
     </template>
 
     <template v-else-if="ready && patient">
+      <p class="mb-4 hidden border-b border-slate-300 pb-2 text-xs print:block" data-print-banner>
+        HealthHub vital sign history for {{ patientName(patient) }}<template v-if="printedAt">, printed {{ printedAt }}</template>. Confidential: contains
+        personal health information.
+      </p>
       <!-- Without readings the sign has no name to show, and the title already says what the page is. -->
       <PageHeader :title="title" :description="whole.name ? `Vital sign history for ${patientName(patient)}.` : undefined">
         <template v-if="!readingsError && whole.readings.length" #actions>
@@ -237,6 +243,7 @@ function rangeCell(r: VitalReading): { text: string; side?: 'high' | 'low' } {
             data-range-control
             @update:model-value="setRange"
           />
+          <button type="button" class="btn btn-secondary max-sm:hidden" @click="print"><AppIcon name="printer" class="size-4" /> Print</button>
         </template>
       </PageHeader>
 
@@ -291,7 +298,7 @@ function rangeCell(r: VitalReading): { text: string; side?: 'high' | 'low' } {
                     /></RouterLink>
                   </td>
                   <td role="cell" data-label="Value">
-                    <span class="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1 md:justify-start">
+                    <span class="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1 md:justify-start print:justify-start">
                       <span v-if="r.value" class="font-mono whitespace-nowrap tabular-nums" data-reading-value>{{ r.value }}</span>
                       <span v-else class="text-muted whitespace-nowrap">No value</span>
                       <StatusBadge v-if="r.abnormal" tone="danger">Abnormal</StatusBadge>

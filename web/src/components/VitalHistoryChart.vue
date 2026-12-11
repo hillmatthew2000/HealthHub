@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { edgeLabelSpot, niceTicks, tickLabels, trianglePath, valueExtent } from '@/lib/chart'
 import { formatDateTime } from '@/lib/format'
+import { usePrint } from '@/lib/print'
 import { historySummary, outsideBySide, rangeText, type VitalSeries } from '@/lib/vitals'
 import RangeKey from './RangeKey.vue'
 
@@ -32,7 +33,14 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const height = computed(() => (width.value < 480 ? 200 : 260))
+// On paper the chart is drawn at the printable width of an A4 or Letter
+// page, whatever the width of the window, so its text prints at its usual
+// size and it fills the page.
+const PRINT_WIDTH = 680
+const { printing } = usePrint()
+const drawWidth = computed(() => (printing.value ? PRINT_WIDTH : width.value))
+
+const height = computed(() => (drawWidth.value < 480 ? 200 : 260))
 const round = (n: number) => Math.round(n * 10) / 10
 const DAY = 86_400_000
 
@@ -52,7 +60,7 @@ const chart = computed(() => {
   const top = 10
   const right = 14
   const bottom = 28
-  const w = Math.max(width.value, 200)
+  const w = Math.max(drawWidth.value, 200)
   const plotW = w - left - right
   const plotH = height.value - top - bottom
   const all = drawn.value.flatMap((s) => s.points.map((p) => p.at))
@@ -164,7 +172,7 @@ const tip = computed(() => {
         :viewBox="`0 0 ${chart.w} ${height}`"
         :width="chart.w"
         :height="height"
-        class="block max-w-full touch-pan-y overflow-visible select-none"
+        class="block h-auto max-w-full touch-pan-y overflow-visible select-none"
         focusable="false"
         @pointermove="onPointer"
         @pointerdown="onPointer"
@@ -202,7 +210,7 @@ const tip = computed(() => {
           :y1="chart.top"
           :y2="chart.top + chart.plotH"
           stroke="currentColor"
-          class="text-slate-400 forced-colors:text-[CanvasText] dark:text-slate-500"
+          class="text-slate-400 forced-colors:text-[CanvasText] print:hidden dark:text-slate-500"
           data-crosshair
         />
 
@@ -273,7 +281,7 @@ const tip = computed(() => {
       <div
         v-if="tip"
         :class="[
-          'pointer-events-none absolute top-1 z-10 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs whitespace-nowrap shadow-md dark:border-slate-700 dark:bg-slate-800',
+          'pointer-events-none absolute top-1 z-10 rounded-lg border print:hidden border-slate-200 bg-white px-2.5 py-1.5 text-xs whitespace-nowrap shadow-md dark:border-slate-700 dark:bg-slate-800',
           tip.flip ? '-translate-x-[calc(100%+10px)]' : 'translate-x-2.5',
         ]"
         :style="{ left: `${tip.x}px` }"
