@@ -74,6 +74,10 @@ func BenchmarkExplainReadPaths(b *testing.B) {
 			_, _, err := observations.List(ctx, ObservationFilter{}, Page{Limit: 20})
 			return err
 		}},
+		{"observations/category", func() error {
+			_, _, err := observations.List(ctx, ObservationFilter{Category: "vital-signs"}, Page{Limit: 20})
+			return err
+		}},
 		{"observations/preliminary-total", func() error {
 			_, _, err := observations.List(ctx, ObservationFilter{Status: "preliminary"}, Page{Limit: 1})
 			return err

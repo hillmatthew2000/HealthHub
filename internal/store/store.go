@@ -79,11 +79,12 @@ func configureSessions(pc *pgxpool.Config) {
 	}
 	// pgx prepares and caches every statement. After five executions
 	// PostgreSQL may switch a cached statement to a generic plan, which
-	// ignores the parameter values. For the list queries that plan is much
-	// slower: it intersects the category index, which matches most rows,
-	// with the patient index, and turns the optional audit filters into a
-	// sequential scan of the whole trail. Planning each execution with its
-	// values costs a few microseconds and keeps the selective plans.
+	// ignores the parameter values. For a page of observations in a common
+	// category that plan reads and sorts every matching row through the
+	// category index, where the plan for the actual value walks the time
+	// index and stops after one page. Planning each execution with its
+	// values costs tens of microseconds per statement and keeps the plans
+	// that fit the values.
 	if params["plan_cache_mode"] == "" {
 		params["plan_cache_mode"] = "force_custom_plan"
 	}

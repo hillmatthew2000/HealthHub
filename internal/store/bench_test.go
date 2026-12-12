@@ -207,6 +207,10 @@ func BenchmarkReadPaths(b *testing.B) {
 		_, _, err := f.observations.List(ctx, ObservationFilter{Status: "preliminary"}, page(1, 0))
 		return err
 	})
+	run("observations/category", func(int) error {
+		_, _, err := f.observations.List(ctx, ObservationFilter{Category: "vital-signs"}, page(20, 0))
+		return err
+	})
 	run("observations/patient", func(i int) error {
 		id := pick(i)
 		_, _, err := f.observations.List(ctx, ObservationFilter{PatientID: &id}, page(20, 0))
