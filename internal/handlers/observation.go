@@ -128,6 +128,7 @@ func (h *ObservationHandler) filter(c *gin.Context, errs *queryErrors) store.Obs
 		Code:     c.Query("code"),
 		From:     queryTime(c, "from", false, errs),
 		To:       queryTime(c, "to", true, errs),
+		Sort:     querySort(c, errs, store.ObservationSortKeys),
 	}
 	if f.From != nil && f.To != nil && f.From.After(*f.To) {
 		errs.add("from", "must not be after to")

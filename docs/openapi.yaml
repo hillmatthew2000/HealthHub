@@ -348,6 +348,7 @@ paths:
           in: query
           schema:
             type: boolean
+        - $ref: '#/components/parameters/PatientSort'
       responses:
         '200':
           description: Patients retrieved successfully
@@ -527,6 +528,7 @@ paths:
         - $ref: '#/components/parameters/ObservationStatus'
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/ObservationSort'
       responses:
         '200':
           description: Observations retrieved successfully
@@ -692,6 +694,7 @@ paths:
         - $ref: '#/components/parameters/ObservationCode'
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/ObservationSort'
       responses:
         '200':
           description: One page of observations
@@ -1129,6 +1132,25 @@ components:
       description: Exact code, either bare (8867-4) or system|code
       schema:
         type: string
+    PatientSort:
+      name: sort
+      in: query
+      description: >-
+        createdAt for oldest first, -createdAt for newest first (the
+        default). Names and other resource fields are encrypted and cannot
+        be sorted on. Ties are broken by ID.
+      schema:
+        type: string
+        enum: [createdAt, -createdAt]
+    ObservationSort:
+      name: sort
+      in: query
+      description: >-
+        effectiveAt for oldest first, -effectiveAt for most recent first
+        (the default). Ties are broken by ID.
+      schema:
+        type: string
+        enum: [effectiveAt, -effectiveAt]
     From:
       name: from
       in: query

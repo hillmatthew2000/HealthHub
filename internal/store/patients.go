@@ -35,7 +35,15 @@ type PatientFilter struct {
 	Telecom   string
 	Gender    string
 	Active    *bool
+	// Sort takes the keys in PatientSortKeys. The default is newest first.
+	Sort Sort
 }
+
+// PatientSortKeys are the keys patients can be sorted by. Names and other
+// resource fields are encrypted, so only record metadata can be sorted on.
+var PatientSortKeys = []string{"createdAt"}
+
+var patientSort = map[string]sortColumn{"createdAt": {expr: "created_at"}}
 
 const patientColumns = `id, active, gender, resource, created_at, updated_at, created_by`
 
@@ -140,8 +148,8 @@ func (r *Patients) Exists(ctx context.Context, id uuid.UUID) (bool, error) {
 	return ok, mapError(err)
 }
 
-// List returns the patients matching f, newest first, and the total number
-// of matches.
+// List returns the patients matching f, by default newest first, and the
+// total number of matches.
 func (r *Patients) List(ctx context.Context, f PatientFilter, page Page) ([]models.Patient, int, error) {
 	var w where
 	if f.Family != "" {
@@ -162,12 +170,15 @@ func (r *Patients) List(ctx context.Context, f PatientFilter, page Page) ([]mode
 	if f.Active != nil {
 		w.add("active = $%d", *f.Active)
 	}
+	order, err := orderBy(f.Sort, patientSort, "created_at DESC, id")
+	if err != nil {
+		return nil, 0, err
+	}
 	cond, args := w.sql(), w.args
-
 	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
 	return countAndList(ctx, r.db, `SELECT count(*) FROM patients`+cond, args,
-		fmt.Sprintf(`SELECT %s FROM patients%s ORDER BY created_at DESC, id LIMIT $%d OFFSET $%d`,
-			patientColumns, cond, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		fmt.Sprintf(`SELECT %s FROM patients%s%s LIMIT $%d OFFSET $%d`,
+			patientColumns, cond, order, len(pageArgs)-1, len(pageArgs)), pageArgs,
 		func(row pgx.Rows) (models.Patient, error) {
 			p, err := r.scan(row)
 			if err != nil {

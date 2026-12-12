@@ -845,3 +845,65 @@ func TestUserSearchFiltersAndSort(t *testing.T) {
 		t.Errorf("unknown sort key: err = %v", err)
 	}
 }
+
+func TestPatientAndObservationSort(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	keys := testKeys(t)
+	patients, observations := NewPatients(pool, keys), NewObservations(pool, keys)
+	patients.now = ticker()
+	var ids []string
+	for i := range 3 {
+		p := newPatient(fmt.Sprintf("Family%d", i), "Given")
+		if err := patients.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+	listIDs := func(f PatientFilter) []string {
+		list, _, err := patients.List(ctx, f, Page{Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, len(list))
+		for i := range list {
+			out[i] = list[i].ID
+		}
+		return out
+	}
+	newest := []string{ids[2], ids[1], ids[0]}
+	if got := listIDs(PatientFilter{}); !slices.Equal(got, newest) {
+		t.Errorf("default order = %v", got)
+	}
+	if got := listIDs(PatientFilter{Sort: Sort{Key: "createdAt", Desc: true}}); !slices.Equal(got, newest) {
+		t.Errorf("-createdAt = %v", got)
+	}
+	if got := listIDs(PatientFilter{Sort: Sort{Key: "createdAt"}}); !slices.Equal(got, ids) {
+		t.Errorf("createdAt = %v", got)
+	}
+	if _, _, err := patients.List(ctx, PatientFilter{Sort: Sort{Key: "family"}}, Page{Limit: 1}); !errors.Is(err, ErrUnknownSortKey) {
+		t.Errorf("patients sorted by an encrypted field: err = %v", err)
+	}
+
+	day := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	var obs []string
+	for i := range 3 {
+		o := newObservation(ids[0], "2339-0", day.Add(time.Duration(i)*time.Hour))
+		if err := observations.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+		obs = append(obs, o.ID)
+	}
+	pid := uuid.MustParse(ids[0])
+	list, total, err := observations.List(ctx, ObservationFilter{PatientID: &pid, Sort: Sort{Key: "effectiveAt"}}, Page{Limit: 2})
+	if err != nil || total != 3 || len(list) != 2 || list[0].ID != obs[0] || list[1].ID != obs[1] {
+		t.Errorf("oldest first = %v %d %v", list, total, err)
+	}
+	list, _, err = observations.List(ctx, ObservationFilter{PatientID: &pid}, Page{Limit: 1})
+	if err != nil || list[0].ID != obs[2] {
+		t.Errorf("default order = %v %v", list, err)
+	}
+	if _, _, err := observations.List(ctx, ObservationFilter{Sort: Sort{Key: "value"}}, Page{Limit: 1}); !errors.Is(err, ErrUnknownSortKey) {
+		t.Errorf("observations sorted by an encrypted field: err = %v", err)
+	}
+}

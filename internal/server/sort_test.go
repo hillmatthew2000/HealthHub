@@ -49,6 +49,7 @@ func TestSearchUsers(t *testing.T) {
 func TestSortAndSearchRejectBadQueries(t *testing.T) {
 	e := newEnv(t)
 	admin := e.tokenFor(auth.RoleAdmin)
+	p := createPatient(e, admin)
 	tests := []struct {
 		path   string
 		fields []string
@@ -59,11 +60,38 @@ func TestSortAndSearchRejectBadQueries(t *testing.T) {
 		{"/api/v1/users?role=superuser", []string{"role"}},
 		{"/api/v1/users?active=maybe", []string{"active"}},
 		{"/api/v1/users?q=" + strings.Repeat("a", 255), []string{"q"}},
+		{"/api/v1/patients?sort=family", []string{"sort"}},
+		{"/api/v1/observations?sort=value", []string{"sort"}},
+		{"/api/v1/patients/" + p.ID + "/observations?sort=createdAt", []string{"sort"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
 			pr := wantProblem(t, e.do(http.MethodGet, tt.path, admin, nil), http.StatusBadRequest, problem.CodeInvalidRequest)
 			wantFields(t, pr, tt.fields...)
 		})
+	}
+}
+
+func TestSortReachesTheStore(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RolePractitioner)
+	p := createPatient(e, tok)
+
+	wantStatus(t, e.do(http.MethodGet, "/api/v1/patients?sort=createdAt", tok, nil), http.StatusOK)
+	if f := e.patients.filters[len(e.patients.filters)-1]; f.Sort != (store.Sort{Key: "createdAt"}) {
+		t.Errorf("patient sort = %+v", f.Sort)
+	}
+	wantStatus(t, e.do(http.MethodGet, "/api/v1/patients", tok, nil), http.StatusOK)
+	if f := e.patients.filters[len(e.patients.filters)-1]; f.Sort != (store.Sort{}) {
+		t.Errorf("default patient sort = %+v", f.Sort)
+	}
+
+	wantStatus(t, e.do(http.MethodGet, "/api/v1/patients/"+p.ID+"/observations?sort=effectiveAt", tok, nil), http.StatusOK)
+	if f := e.observations.filters[len(e.observations.filters)-1]; f.Sort != (store.Sort{Key: "effectiveAt"}) {
+		t.Errorf("observation sort = %+v", f.Sort)
+	}
+	wantStatus(t, e.do(http.MethodGet, "/api/v1/observations?sort=-effectiveAt", tok, nil), http.StatusOK)
+	if f := e.observations.filters[len(e.observations.filters)-1]; f.Sort != (store.Sort{Key: "effectiveAt", Desc: true}) {
+		t.Errorf("observation sort = %+v", f.Sort)
 	}
 }

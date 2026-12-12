@@ -77,6 +77,7 @@ func (h *PatientHandler) GetPatients(c *gin.Context) {
 		Telecom: c.Query("telecom"),
 		Gender:  queryEnum(c, "gender", &errs, "male", "female", "other", "unknown"),
 		Active:  queryBool(c, "active", &errs),
+		Sort:    querySort(c, &errs, store.PatientSortKeys),
 	}
 	if v, ok := c.GetQuery("birthdate"); ok {
 		d, err := models.ParseDate(v)

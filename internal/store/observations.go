@@ -38,7 +38,15 @@ type ObservationFilter struct {
 	Code string
 	From *time.Time
 	To   *time.Time
+	// Sort takes the keys in ObservationSortKeys. The default is most
+	// recent first.
+	Sort Sort
 }
+
+// ObservationSortKeys are the keys observations can be sorted by.
+var ObservationSortKeys = []string{"effectiveAt"}
+
+var observationSort = map[string]sortColumn{"effectiveAt": {expr: "effective_at"}}
 
 const observationColumns = `id, patient_id, status, effective_at, resource, created_at, updated_at, created_by`
 
@@ -175,15 +183,18 @@ func (r *Observations) filter(f ObservationFilter) (string, []any) {
 	return w.sql(), w.args
 }
 
-// List returns the observations matching f, most recent first, and the
-// total number of matches.
+// List returns the observations matching f, by default most recent first,
+// and the total number of matches.
 func (r *Observations) List(ctx context.Context, f ObservationFilter, page Page) ([]models.Observation, int, error) {
+	order, err := orderBy(f.Sort, observationSort, "effective_at DESC, id")
+	if err != nil {
+		return nil, 0, err
+	}
 	cond, args := r.filter(f)
-
 	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
 	return countAndList(ctx, r.db, `SELECT count(*) FROM observations`+cond, args,
-		fmt.Sprintf(`SELECT %s FROM observations%s ORDER BY effective_at DESC, id LIMIT $%d OFFSET $%d`,
-			observationColumns, cond, len(pageArgs)-1, len(pageArgs)), pageArgs, r.scanValue)
+		fmt.Sprintf(`SELECT %s FROM observations%s%s LIMIT $%d OFFSET $%d`,
+			observationColumns, cond, order, len(pageArgs)-1, len(pageArgs)), pageArgs, r.scanValue)
 }
 
 // scanValue scans one observation row by value.
