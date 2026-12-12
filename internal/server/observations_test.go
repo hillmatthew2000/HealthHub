@@ -31,7 +31,7 @@ func TestCreateObservation(t *testing.T) {
 	if uuid.Validate(o.ID) != nil || o.CreatedBy != lab.ID {
 		t.Errorf("observation = %+v", o)
 	}
-	if o.ValueQuantity == nil || o.ValueQuantity.Value != 72 {
+	if o.ValueQuantity == nil || o.ValueQuantity.Value == nil || *o.ValueQuantity.Value != 72 {
 		t.Errorf("value = %+v", o.ValueQuantity)
 	}
 	if loc := w.Header().Get("Location"); loc != "/api/v1/observations/"+o.ID {
@@ -177,5 +177,50 @@ func TestListObservationsRejectsBadQueries(t *testing.T) {
 				http.StatusBadRequest, problem.CodeInvalidRequest)
 			wantFields(t, p, tt.fields...)
 		})
+	}
+}
+
+// A measured zero, such as a reference range starting at 0, used to be
+// dropped from the stored resource and the response.
+func TestObservationKeepsZeroQuantities(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RolePractitioner)
+	patient := createPatient(e, tok)
+	body := observationBody(patient.ID)
+	body["valueQuantity"] = map[string]any{"value": 0, "unit": "mg/dL"}
+	body["referenceRange"] = []map[string]any{{
+		"low":  map[string]any{"value": 0, "unit": "mg/dL"},
+		"high": map[string]any{"value": 5, "unit": "mg/dL"},
+	}}
+
+	w := e.do(http.MethodPost, "/api/v1/observations", tok, body)
+	wantStatus(t, w, http.StatusCreated)
+	created := decode[map[string]any](t, w)
+	id, _ := created["id"].(string)
+	w = e.do(http.MethodGet, "/api/v1/observations/"+id, tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	got := decode[map[string]any](t, w)
+	for name, o := range map[string]map[string]any{"created": created, "read": got} {
+		vq, _ := o["valueQuantity"].(map[string]any)
+		if v, ok := vq["value"]; !ok || v != 0.0 {
+			t.Errorf("%s valueQuantity = %v, want value 0", name, vq)
+		}
+		rr, _ := o["referenceRange"].([]any)
+		if len(rr) != 1 {
+			t.Fatalf("%s referenceRange = %v", name, o["referenceRange"])
+		}
+		low, _ := rr[0].(map[string]any)["low"].(map[string]any)
+		if v, ok := low["value"]; !ok || v != 0.0 {
+			t.Errorf("%s referenceRange low = %v, want value 0", name, low)
+		}
+	}
+
+	// A quantity without a value still has none.
+	body["valueQuantity"] = map[string]any{"unit": "mg/dL"}
+	w = e.do(http.MethodPost, "/api/v1/observations", tok, body)
+	wantStatus(t, w, http.StatusCreated)
+	vq, _ := decode[map[string]any](t, w)["valueQuantity"].(map[string]any)
+	if _, ok := vq["value"]; ok {
+		t.Errorf("valueQuantity without a value = %v", vq)
 	}
 }

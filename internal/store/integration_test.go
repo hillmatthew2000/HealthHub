@@ -355,7 +355,7 @@ func newObservation(patientID, code string, at time.Time) *models.Observation {
 		},
 		Subject:           models.Reference{Reference: "Patient/" + patientID},
 		EffectiveDateTime: at,
-		ValueQuantity:     &models.Quantity{Value: 5.4, Unit: "mmol/L"},
+		ValueQuantity:     &models.Quantity{Value: ptr(5.4), Unit: "mmol/L"},
 	}
 }
 
@@ -407,7 +407,7 @@ func TestObservations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Subject.Reference != "Patient/"+p.ID || got.ValueQuantity == nil || got.ValueQuantity.Value != 5.4 {
+	if got.Subject.Reference != "Patient/"+p.ID || got.ValueQuantity == nil || got.ValueQuantity.Value == nil || *got.ValueQuantity.Value != 5.4 {
 		t.Errorf("Get = %+v", got)
 	}
 
@@ -657,5 +657,28 @@ func TestListsShareOneRoundTrip(t *testing.T) {
 	if _, _, err := countAndList(ctx, pool, "SELECT count(*) FROM patients"+w.sql(), w.args,
 		"SELECT 1", nil, func(pgx.Rows) (int, error) { return 0, nil }); err == nil {
 		t.Error("a failing count returned no error")
+	}
+}
+
+func TestObservationZeroValueSurvivesEncryption(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	keys := testKeys(t)
+	patients, observations := NewPatients(pool, keys), NewObservations(pool, keys)
+	p := newPatient("Doe", "Jane")
+	if err := patients.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	o := newObservation(p.ID, "2339-0", time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC))
+	o.ValueQuantity.Value = ptr(0.0)
+	if err := observations.Create(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	got, err := observations.Get(ctx, uuid.MustParse(o.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ValueQuantity == nil || got.ValueQuantity.Value == nil || *got.ValueQuantity.Value != 0 {
+		t.Errorf("stored zero came back as %+v", got.ValueQuantity)
 	}
 }
