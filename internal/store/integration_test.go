@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -522,5 +523,77 @@ func TestSessionsPlanWithParameterValues(t *testing.T) {
 	}
 	if mode != "force_custom_plan" {
 		t.Errorf("plan_cache_mode = %q, want force_custom_plan", mode)
+	}
+}
+
+// TestListIndexesMigrationIsAdditive replays migration 4 on a database
+// that already holds data, as on the live database, and checks that it
+// only adds valid indexes and can run again.
+func TestListIndexesMigrationIsAdditive(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	keys := testKeys(t)
+	patients, observations := NewPatients(pool, keys), NewObservations(pool, keys)
+	audit := NewAuditLog(pool)
+	indexes := []string{"observations_status_effective_idx", "audit_log_resource_type_occurred_idx", "patients_active_created_idx"}
+
+	// Back to version 3.
+	for _, ix := range indexes {
+		if _, err := pool.Exec(ctx, "DROP INDEX "+ix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM schema_migrations WHERE version = 4"); err != nil {
+		t.Fatal(err)
+	}
+
+	p := newPatient("Doe", "Jane")
+	if err := patients.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	o := newObservation(p.ID, "2339-0", time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC))
+	if err := observations.Create(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Append(ctx, models.AuditEvent{Action: "read", ResourceType: "patient", ResourceIDs: []string{p.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() string {
+		var s string
+		err := pool.QueryRow(ctx, `SELECT
+			(SELECT string_agg(md5(t::text), ',' ORDER BY id) FROM patients t) ||
+			(SELECT string_agg(md5(t::text), ',' ORDER BY id) FROM observations t) ||
+			(SELECT string_agg(md5(t::text), ',' ORDER BY id) FROM audit_log t)`).Scan(&s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := snapshot()
+
+	applied, err := Migrate(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(applied, []int64{4}) {
+		t.Fatalf("applied %v, want [4]", applied)
+	}
+	if after := snapshot(); after != before {
+		t.Error("the migration changed stored rows")
+	}
+	for _, ix := range indexes {
+		var valid bool
+		err := pool.QueryRow(ctx, `SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)`, ix).Scan(&valid)
+		if err != nil || !valid {
+			t.Errorf("index %s: valid = %v, %v", ix, valid, err)
+		}
+	}
+
+	// IF NOT EXISTS: running it again over existing indexes is harmless.
+	if _, err := pool.Exec(ctx, "DELETE FROM schema_migrations WHERE version = 4"); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := Migrate(ctx, pool); err != nil || !slices.Equal(applied, []int64{4}) {
+		t.Errorf("second run: applied %v, %v", applied, err)
 	}
 }
