@@ -82,24 +82,13 @@ func (r *AuditLog) List(ctx context.Context, f AuditFilter, page Page) ([]models
 	}
 	cond, args := w.sql(), w.args
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM audit_log`+cond, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	args = append(args, page.Limit, page.Offset)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM audit_log`+cond, args, fmt.Sprintf(`
 		SELECT id, occurred_at, actor_id, action, resource_type, resource_ids, request_id, client_ip
 		FROM audit_log%s
 		ORDER BY occurred_at DESC, id DESC
-		LIMIT $%d OFFSET $%d`, cond, len(args)-1, len(args)), args...)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	events, err := pgx.CollectRows(rows, scanAuditEvent)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	return events, total, nil
+		LIMIT $%d OFFSET $%d`, cond, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		func(row pgx.Rows) (models.AuditEvent, error) { return scanAuditEvent(row) })
 }
 
 func scanAuditEvent(row pgx.CollectableRow) (models.AuditEvent, error) {

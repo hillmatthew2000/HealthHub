@@ -83,25 +83,15 @@ func (r *Users) GetByEmail(ctx context.Context, email string) (*models.User, err
 
 // List returns users ordered by email, and the total number of users.
 func (r *Users) List(ctx context.Context, page Page) ([]models.User, int, error) {
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	rows, err := r.db.Query(ctx, `SELECT `+userColumns+` FROM users ORDER BY email LIMIT $1 OFFSET $2`,
-		page.Limit, page.Offset)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	defer rows.Close()
-	users := []models.User{}
-	for rows.Next() {
-		u, err := scanUser(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		users = append(users, *u)
-	}
-	return users, total, mapError(rows.Err())
+	return countAndList(ctx, r.db, `SELECT count(*) FROM users`, nil,
+		`SELECT `+userColumns+` FROM users ORDER BY email LIMIT $1 OFFSET $2`, []any{page.Limit, page.Offset},
+		func(row pgx.Rows) (models.User, error) {
+			u, err := scanUser(row)
+			if err != nil {
+				return models.User{}, err
+			}
+			return *u, nil
+		})
 }
 
 // UserUpdate lists the fields that may be changed after an account is

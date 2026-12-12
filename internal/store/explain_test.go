@@ -33,6 +33,13 @@ func (r *recordingDB) Query(ctx context.Context, sql string, args ...any) (pgx.R
 	return r.DB.Query(ctx, sql, args...)
 }
 
+func (r *recordingDB) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	for _, q := range b.QueuedQueries {
+		r.stmts = append(r.stmts, recorded{q.SQL, q.Arguments})
+	}
+	return r.DB.SendBatch(ctx, b)
+}
+
 func (r *recordingDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	r.stmts = append(r.stmts, recorded{sql, args})
 	return r.DB.QueryRow(ctx, sql, args...)

@@ -110,6 +110,7 @@ type DB interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
 }
 
 // Page selects a window of an ordered result.
@@ -157,4 +158,43 @@ func (w *where) sql() string {
 		return ""
 	}
 	return " WHERE " + strings.Join(w.conds, " AND ")
+}
+
+// countAndList sends the count of a filtered query and the query for one
+// page together, so a list costs one round trip to the database rather
+// than two. It returns the page's rows, converted by scan, and the count.
+func countAndList[T any](ctx context.Context, db DB, countSQL string, countArgs []any,
+	pageSQL string, pageArgs []any, scan func(pgx.Rows) (T, error)) ([]T, int, error) {
+	batch := &pgx.Batch{}
+	batch.Queue(countSQL, countArgs...)
+	batch.Queue(pageSQL, pageArgs...)
+	results := db.SendBatch(ctx, batch)
+	// Closing twice is safe; the explicit Close below reports errors.
+	defer func() { _ = results.Close() }()
+
+	var total int
+	if err := results.QueryRow().Scan(&total); err != nil {
+		return nil, 0, mapError(err)
+	}
+	rows, err := results.Query()
+	if err != nil {
+		return nil, 0, mapError(err)
+	}
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, mapError(err)
+	}
+	rows.Close()
+	if err := results.Close(); err != nil {
+		return nil, 0, mapError(err)
+	}
+	return out, total, nil
 }

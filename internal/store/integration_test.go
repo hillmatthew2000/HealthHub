@@ -597,3 +597,65 @@ func TestListIndexesMigrationIsAdditive(t *testing.T) {
 		t.Errorf("second run: applied %v, %v", applied, err)
 	}
 }
+
+// TestListsShareOneRoundTrip covers the batched count and page queries:
+// pages past the end, a row that fails to decrypt part way through a
+// page, and lists inside a transaction.
+func TestListsShareOneRoundTrip(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	keys := testKeys(t)
+	patients := NewPatients(pool, keys)
+	patients.now = ticker()
+	var ids []string
+	for i := range 3 {
+		p := newPatient(fmt.Sprintf("Family%d", i), "Given")
+		if err := patients.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+
+	// Past the end: no rows, but the total is still reported.
+	list, total, err := patients.List(ctx, PatientFilter{}, Page{Limit: 10, Offset: 30})
+	if err != nil || total != 3 || list == nil || len(list) != 0 {
+		t.Errorf("past the end = %v %d %v", list, total, err)
+	}
+
+	// Inside a transaction.
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		list, total, err := NewPatients(tx, keys).List(ctx, PatientFilter{}, Page{Limit: 2})
+		if err != nil {
+			return err
+		}
+		if total != 3 || len(list) != 2 || list[0].ID != ids[2] {
+			t.Errorf("in a transaction = %d %d", total, len(list))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A ciphertext that does not open fails the list, and the connection
+	// goes back to the pool in a usable state.
+	if _, err := pool.Exec(ctx, "UPDATE patients SET resource = $2 WHERE id = $1", ids[1], []byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 * int(pool.Config().MaxConns) {
+		if _, _, err := patients.List(ctx, PatientFilter{}, Page{Limit: 10}); err == nil {
+			t.Fatal("a corrupt row did not fail the list")
+		}
+	}
+	if list, total, err := patients.List(ctx, PatientFilter{}, Page{Limit: 1}); err != nil || total != 3 || list[0].ID != ids[2] {
+		t.Errorf("after a failed list = %v %d %v", list, total, err)
+	}
+
+	// A count that fails reports the error rather than an empty page.
+	var w where
+	w.add("no_such_column = $%d", 1)
+	if _, _, err := countAndList(ctx, pool, "SELECT count(*) FROM patients"+w.sql(), w.args,
+		"SELECT 1", nil, func(pgx.Rows) (int, error) { return 0, nil }); err == nil {
+		t.Error("a failing count returned no error")
+	}
+}

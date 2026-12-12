@@ -180,26 +180,19 @@ func (r *Observations) filter(f ObservationFilter) (string, []any) {
 func (r *Observations) List(ctx context.Context, f ObservationFilter, page Page) ([]models.Observation, int, error) {
 	cond, args := r.filter(f)
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM observations`+cond, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	args = append(args, page.Limit, page.Offset)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`SELECT %s FROM observations%s ORDER BY effective_at DESC, id LIMIT $%d OFFSET $%d`,
-		observationColumns, cond, len(args)-1, len(args)), args...)
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM observations`+cond, args,
+		fmt.Sprintf(`SELECT %s FROM observations%s ORDER BY effective_at DESC, id LIMIT $%d OFFSET $%d`,
+			observationColumns, cond, len(pageArgs)-1, len(pageArgs)), pageArgs, r.scanValue)
+}
+
+// scanValue scans one observation row by value.
+func (r *Observations) scanValue(row pgx.Rows) (models.Observation, error) {
+	o, err := r.scan(row)
 	if err != nil {
-		return nil, 0, mapError(err)
+		return models.Observation{}, err
 	}
-	defer rows.Close()
-	out := []models.Observation{}
-	for rows.Next() {
-		o, err := r.scan(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		out = append(out, *o)
-	}
-	return out, total, mapError(rows.Err())
+	return *o, nil
 }
 
 // Update replaces the observation's resource; o is updated with the stored

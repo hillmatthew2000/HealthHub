@@ -164,26 +164,17 @@ func (r *Patients) List(ctx context.Context, f PatientFilter, page Page) ([]mode
 	}
 	cond, args := w.sql(), w.args
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM patients`+cond, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	args = append(args, page.Limit, page.Offset)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`SELECT %s FROM patients%s ORDER BY created_at DESC, id LIMIT $%d OFFSET $%d`,
-		patientColumns, cond, len(args)-1, len(args)), args...)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	defer rows.Close()
-	patients := []models.Patient{}
-	for rows.Next() {
-		p, err := r.scan(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		patients = append(patients, *p)
-	}
-	return patients, total, mapError(rows.Err())
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM patients`+cond, args,
+		fmt.Sprintf(`SELECT %s FROM patients%s ORDER BY created_at DESC, id LIMIT $%d OFFSET $%d`,
+			patientColumns, cond, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		func(row pgx.Rows) (models.Patient, error) {
+			p, err := r.scan(row)
+			if err != nil {
+				return models.Patient{}, err
+			}
+			return *p, nil
+		})
 }
 
 // Update replaces the patient's resource. ID and creation metadata are
