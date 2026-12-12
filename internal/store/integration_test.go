@@ -53,10 +53,7 @@ func testDB(t testing.TB) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
-		scanTimesInUTC(conn)
-		return nil
-	}
+	configureSessions(cfg)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -514,5 +511,16 @@ func TestMigrateMovesLegacyTablesAside(t *testing.T) {
 	}
 	if !moved || !created {
 		t.Errorf("legacy table moved = %v, new table created = %v", moved, created)
+	}
+}
+
+func TestSessionsPlanWithParameterValues(t *testing.T) {
+	pool := testDB(t)
+	var mode string
+	if err := pool.QueryRow(context.Background(), "SHOW plan_cache_mode").Scan(&mode); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "force_custom_plan" {
+		t.Errorf("plan_cache_mode = %q, want force_custom_plan", mode)
 	}
 }

@@ -2,6 +2,8 @@ package store
 
 import (
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestMigrationsAreOrderedAndNamed(t *testing.T) {
@@ -40,5 +42,28 @@ func TestNormaliseTelecom(t *testing.T) {
 func TestNormaliseName(t *testing.T) {
 	if got := NormaliseName("  van der   BERG "); got != "van der berg" {
 		t.Errorf("NormaliseName = %q", got)
+	}
+}
+
+func TestConfigureSessions(t *testing.T) {
+	pc, err := pgxpool.ParseConfig("postgres://app@127.0.0.1/healthhub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureSessions(pc)
+	params := pc.ConnConfig.RuntimeParams
+	if params["plan_cache_mode"] != "force_custom_plan" || params["timezone"] != "UTC" ||
+		params["application_name"] != "healthhub" || pc.AfterConnect == nil {
+		t.Errorf("defaults = %v", params)
+	}
+
+	// Settings in the connection string win.
+	pc, err = pgxpool.ParseConfig("postgres://app@127.0.0.1/healthhub?plan_cache_mode=auto&application_name=api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureSessions(pc)
+	if got := pc.ConnConfig.RuntimeParams; got["plan_cache_mode"] != "auto" || got["application_name"] != "api" {
+		t.Errorf("overrides = %v", got)
 	}
 }

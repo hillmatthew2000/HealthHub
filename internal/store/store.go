@@ -55,14 +55,7 @@ func Open(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 	if cfg.MaxConnIdleTime > 0 {
 		pc.MaxConnIdleTime = cfg.MaxConnIdleTime
 	}
-	pc.ConnConfig.RuntimeParams["timezone"] = "UTC"
-	pc.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
-		scanTimesInUTC(conn)
-		return nil
-	}
-	if pc.ConnConfig.RuntimeParams["application_name"] == "" {
-		pc.ConnConfig.RuntimeParams["application_name"] = "healthhub"
-	}
+	configureSessions(pc)
 
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
@@ -73,6 +66,30 @@ func Open(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("store: connect: %w", err)
 	}
 	return pool, nil
+}
+
+// configureSessions sets up every connection the pool opens. Settings
+// given in DATABASE_URL take precedence, except the time zone.
+func configureSessions(pc *pgxpool.Config) {
+	params := pc.ConnConfig.RuntimeParams
+	params["timezone"] = "UTC"
+	if params["application_name"] == "" {
+		params["application_name"] = "healthhub"
+	}
+	// pgx prepares and caches every statement. After five executions
+	// PostgreSQL may switch a cached statement to a generic plan, which
+	// ignores the parameter values. For the list queries that plan is much
+	// slower: it intersects the category index, which matches most rows,
+	// with the patient index, and turns the optional audit filters into a
+	// sequential scan of the whole trail. Planning each execution with its
+	// values costs a few microseconds and keeps the selective plans.
+	if params["plan_cache_mode"] == "" {
+		params["plan_cache_mode"] = "force_custom_plan"
+	}
+	pc.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		scanTimesInUTC(conn)
+		return nil
+	}
 }
 
 // scanTimesInUTC makes timestamptz values scan as UTC times. pgx otherwise
