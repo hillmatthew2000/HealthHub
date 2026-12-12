@@ -62,31 +62,33 @@ func (r *AuditLog) Append(ctx context.Context, e models.AuditEvent) error {
 
 // List returns matching events, newest first, and the number of matches.
 func (r *AuditLog) List(ctx context.Context, f AuditFilter, page Page) ([]models.AuditEvent, int, error) {
-	const where = `
-		WHERE ($1::uuid IS NULL OR actor_id = $1)
-		  AND ($2::uuid IS NULL OR resource_ids @> ARRAY[$2::uuid])
-		  AND ($3 = '' OR resource_type = $3)
-		  AND ($4::timestamptz IS NULL OR occurred_at >= $4)
-		  AND ($5::timestamptz IS NULL OR occurred_at <= $5)`
-	args := []any{f.ActorID, f.ResourceID, f.ResourceType, f.From, f.To}
+	// Only the filters that are set become conditions. A catch-all such as
+	// "$1 IS NULL OR actor_id = $1" cannot use an index in a cached plan.
+	var w where
+	if f.ActorID != nil {
+		w.add("actor_id = $%d", *f.ActorID)
+	}
+	if f.ResourceID != nil {
+		w.add("resource_ids @> ARRAY[$%d::uuid]", *f.ResourceID)
+	}
+	if f.ResourceType != "" {
+		w.add("resource_type = $%d", f.ResourceType)
+	}
+	if f.From != nil {
+		w.add("occurred_at >= $%d", f.From.UTC())
+	}
+	if f.To != nil {
+		w.add("occurred_at <= $%d", f.To.UTC())
+	}
+	cond, args := w.sql(), w.args
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM audit_log`+where, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	rows, err := r.db.Query(ctx, `
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM audit_log`+cond, args, fmt.Sprintf(`
 		SELECT id, occurred_at, actor_id, action, resource_type, resource_ids, request_id, client_ip
-		FROM audit_log`+where+`
+		FROM audit_log%s
 		ORDER BY occurred_at DESC, id DESC
-		LIMIT $6 OFFSET $7`, append(args, page.Limit, page.Offset)...)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	events, err := pgx.CollectRows(rows, scanAuditEvent)
-	if err != nil {
-		return nil, 0, mapError(err)
-	}
-	return events, total, nil
+		LIMIT $%d OFFSET $%d`, cond, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		func(row pgx.Rows) (models.AuditEvent, error) { return scanAuditEvent(row) })
 }
 
 func scanAuditEvent(row pgx.CollectableRow) (models.AuditEvent, error) {

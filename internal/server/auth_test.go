@@ -11,6 +11,7 @@ import (
 	"github.com/hillmatthew2000/HealthHub/internal/handlers"
 	"github.com/hillmatthew2000/HealthHub/internal/models"
 	"github.com/hillmatthew2000/HealthHub/internal/problem"
+	"github.com/hillmatthew2000/HealthHub/internal/store"
 )
 
 func login(e *env, email, password string) *models.AuthResponse {
@@ -111,7 +112,7 @@ func TestRegister(t *testing.T) {
 		e := newEnv(t)
 		w := e.do(http.MethodPost, "/api/v1/auth/register", "", body)
 		wantProblem(t, w, http.StatusForbidden, problem.CodeRegistrationDisabled)
-		if n, _, _ := e.users.List(t.Context(), storePage(10)); len(n) != 0 {
+		if n, _, _ := e.users.List(t.Context(), store.UserFilter{}, storePage(10)); len(n) != 0 {
 			t.Error("an account was created while registration is disabled")
 		}
 	})

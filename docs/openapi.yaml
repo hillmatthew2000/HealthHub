@@ -348,6 +348,7 @@ paths:
           in: query
           schema:
             type: boolean
+        - $ref: '#/components/parameters/PatientSort'
       responses:
         '200':
           description: Patients retrieved successfully
@@ -527,6 +528,7 @@ paths:
         - $ref: '#/components/parameters/ObservationStatus'
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/ObservationSort'
       responses:
         '200':
           description: Observations retrieved successfully
@@ -692,6 +694,7 @@ paths:
         - $ref: '#/components/parameters/ObservationCode'
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/ObservationSort'
       responses:
         '200':
           description: One page of observations
@@ -715,19 +718,109 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /patients/{id}/observations/latest:
+    get:
+      tags:
+        - Observations
+      summary: Get a patient's latest observation of each code
+      description: >-
+        For each code among the patient's matching observations, the most
+        recent observation with that code, newest first, such as the latest
+        reading of each vital sign. An observation coded both as system|code
+        and as a bare code counts for both but appears once. Observations
+        with only a text code have no code and are not included. Without a
+        status filter, entered-in-error and cancelled observations are left
+        out. Not paged; limit caps the number of observations.
+      operationId: getPatientLatestObservations
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/ObservationCategory'
+        - $ref: '#/components/parameters/ObservationStatus'
+        - name: code
+          in: query
+          description: Only these codes, each bare (8867-4) or system|code. Repeat for several, at most 50.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+              maxLength: 500
+        - name: limit
+          in: query
+          description: At most this many observations. Defaults to the maximum page size (MAX_PAGE_SIZE).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: The latest observation of each code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Observation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   # Administration (admin role)
   /users:
     get:
       tags:
         - Users
       summary: List accounts
-      description: Accounts sorted by email. Admin only.
+      description: >-
+        Accounts sorted by email unless sort is given, optionally searched
+        and filtered. Admin only.
       operationId: getUsers
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          description: Part of the email address, first name or last name, ignoring case.
+          schema:
+            type: string
+            maxLength: 254
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: >-
+            Sort key, prefixed with - for descending order. Accounts that
+            never signed in come last when sorting by lastLoginAt. Ties are
+            broken by ID.
+          schema:
+            type: string
+            enum: [email, -email, firstName, -firstName, lastName, -lastName, createdAt, -createdAt, lastLoginAt, -lastLoginAt]
       responses:
         '200':
           description: One page of accounts
@@ -1039,6 +1132,25 @@ components:
       description: Exact code, either bare (8867-4) or system|code
       schema:
         type: string
+    PatientSort:
+      name: sort
+      in: query
+      description: >-
+        createdAt for oldest first, -createdAt for newest first (the
+        default). Names and other resource fields are encrypted and cannot
+        be sorted on. Ties are broken by ID.
+      schema:
+        type: string
+        enum: [createdAt, -createdAt]
+    ObservationSort:
+      name: sort
+      in: query
+      description: >-
+        effectiveAt for oldest first, -effectiveAt for most recent first
+        (the default). Ties are broken by ID.
+      schema:
+        type: string
+        enum: [effectiveAt, -effectiveAt]
     From:
       name: from
       in: query
@@ -1637,7 +1749,7 @@ components:
       properties:
         value:
           type: number
-          description: Numerical value
+          description: Numerical value. A value of 0 is kept; a quantity without a value omits it.
         comparator:
           type: string
           enum: ['<', '<=', '>=', '>']

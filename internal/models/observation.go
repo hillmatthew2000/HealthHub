@@ -81,13 +81,14 @@ type Identifier struct {
 	Assigner *Reference       `json:"assigner,omitempty"`
 }
 
-// Quantity represents a measured amount
+// Quantity represents a measured amount. Value is a pointer so that a
+// measured zero is kept: a plain float64 with omitempty would drop it.
 type Quantity struct {
-	Value      float64 `json:"value,omitempty"`
-	Comparator string  `json:"comparator,omitempty" validate:"omitempty,oneof=< <= >= > ad"`
-	Unit       string  `json:"unit,omitempty"`
-	System     string  `json:"system,omitempty"`
-	Code       string  `json:"code,omitempty"`
+	Value      *float64 `json:"value,omitempty"`
+	Comparator string   `json:"comparator,omitempty" validate:"omitempty,oneof=< <= >= > ad"`
+	Unit       string   `json:"unit,omitempty"`
+	System     string   `json:"system,omitempty"`
+	Code       string   `json:"code,omitempty"`
 }
 
 // Range represents a range of values
@@ -158,10 +159,14 @@ func (o *Observation) GetDisplayValue() string {
 		if unit == "" {
 			unit = o.ValueQuantity.Code
 		}
-		if unit != "" {
-			return fmt.Sprintf("%.2f %s", o.ValueQuantity.Value, unit)
+		var value float64
+		if o.ValueQuantity.Value != nil {
+			value = *o.ValueQuantity.Value
 		}
-		return fmt.Sprintf("%.2f", o.ValueQuantity.Value)
+		if unit != "" {
+			return fmt.Sprintf("%.2f %s", value, unit)
+		}
+		return fmt.Sprintf("%.2f", value)
 	}
 
 	if o.ValueString != "" {

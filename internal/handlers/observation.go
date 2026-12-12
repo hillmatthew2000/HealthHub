@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -20,6 +22,7 @@ type ObservationStore interface {
 	Create(ctx context.Context, o *models.Observation) error
 	Get(ctx context.Context, id uuid.UUID) (*models.Observation, error)
 	List(ctx context.Context, f store.ObservationFilter, page store.Page) ([]models.Observation, int, error)
+	Latest(ctx context.Context, f store.LatestFilter) ([]models.Observation, error)
 	Update(ctx context.Context, o *models.Observation) error
 	Delete(ctx context.Context, id uuid.UUID) error
 }
@@ -125,6 +128,7 @@ func (h *ObservationHandler) filter(c *gin.Context, errs *queryErrors) store.Obs
 		Code:     c.Query("code"),
 		From:     queryTime(c, "from", false, errs),
 		To:       queryTime(c, "to", true, errs),
+		Sort:     querySort(c, errs, store.ObservationSortKeys),
 	}
 	if f.From != nil && f.To != nil && f.From.After(*f.To) {
 		errs.add("from", "must not be after to")
@@ -183,6 +187,70 @@ func (h *ObservationHandler) GetPatientObservations(c *gin.Context) {
 	}
 	f.PatientID = &id
 	h.list(c, f, page, pageNo, limit)
+}
+
+// maxLatestCodes bounds the code filter of the latest readings.
+const maxLatestCodes = 50
+
+// maxCodeLength bounds one code in that filter, system included.
+const maxCodeLength = 500
+
+// GetPatientLatestObservations handles GET /patients/:id/observations/latest:
+// the most recent observation of each code the patient has, newest first,
+// such as the latest reading of each vital sign. The optional filters are
+// category, status and code, which may be repeated. Without a status,
+// entered-in-error and cancelled observations are left out. limit caps the
+// result; it defaults to the maximum page size.
+func (h *ObservationHandler) GetPatientLatestObservations(c *gin.Context) {
+	id, ok := pathID(c, "id", "Patient")
+	if !ok {
+		return
+	}
+	var errs queryErrors
+	f := store.LatestFilter{
+		PatientID: id,
+		Category:  c.Query("category"),
+		Status:    queryEnum(c, "status", &errs, observationStatuses...),
+		Limit:     h.paging.limitOnly(c, &errs),
+	}
+	if codes, ok := c.GetQueryArray("code"); ok {
+		if len(codes) > maxLatestCodes {
+			errs.add("code", "may be given at most "+strconv.Itoa(maxLatestCodes)+" times")
+		}
+		for _, code := range codes {
+			if strings.TrimSpace(code) == "" || len(code) > maxCodeLength {
+				errs.add("code", "must be a code of at most "+strconv.Itoa(maxCodeLength)+" characters")
+				break
+			}
+		}
+		f.Codes = codes
+	}
+	if errs.write(c) {
+		return
+	}
+	ctx := c.Request.Context()
+	exists, err := h.patients.Exists(ctx, id)
+	if err != nil {
+		internalError(c, "check patient", err)
+		return
+	}
+	if !exists {
+		problem.Write(c, problem.NotFound("Patient not found."))
+		return
+	}
+	observations, err := h.observations.Latest(ctx, f)
+	if err != nil {
+		internalError(c, "list latest observations", err)
+		return
+	}
+	ids := make([]string, len(observations))
+	for i := range observations {
+		ids[i] = observations[i].ID
+	}
+	if !audit(c, h.audit, ActionList, "observation", ids...) {
+		return
+	}
+	c.JSON(http.StatusOK, newList(observations))
 }
 
 // GetObservation handles GET /observations/:id.

@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,7 +33,7 @@ func TestCreateObservation(t *testing.T) {
 	if uuid.Validate(o.ID) != nil || o.CreatedBy != lab.ID {
 		t.Errorf("observation = %+v", o)
 	}
-	if o.ValueQuantity == nil || o.ValueQuantity.Value != 72 {
+	if o.ValueQuantity == nil || o.ValueQuantity.Value == nil || *o.ValueQuantity.Value != 72 {
 		t.Errorf("value = %+v", o.ValueQuantity)
 	}
 	if loc := w.Header().Get("Location"); loc != "/api/v1/observations/"+o.ID {
@@ -177,5 +179,158 @@ func TestListObservationsRejectsBadQueries(t *testing.T) {
 				http.StatusBadRequest, problem.CodeInvalidRequest)
 			wantFields(t, p, tt.fields...)
 		})
+	}
+}
+
+// A measured zero, such as a reference range starting at 0, used to be
+// dropped from the stored resource and the response.
+func TestObservationKeepsZeroQuantities(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RolePractitioner)
+	patient := createPatient(e, tok)
+	body := observationBody(patient.ID)
+	body["valueQuantity"] = map[string]any{"value": 0, "unit": "mg/dL"}
+	body["referenceRange"] = []map[string]any{{
+		"low":  map[string]any{"value": 0, "unit": "mg/dL"},
+		"high": map[string]any{"value": 5, "unit": "mg/dL"},
+	}}
+
+	w := e.do(http.MethodPost, "/api/v1/observations", tok, body)
+	wantStatus(t, w, http.StatusCreated)
+	created := decode[map[string]any](t, w)
+	id, _ := created["id"].(string)
+	w = e.do(http.MethodGet, "/api/v1/observations/"+id, tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	got := decode[map[string]any](t, w)
+	for name, o := range map[string]map[string]any{"created": created, "read": got} {
+		vq, _ := o["valueQuantity"].(map[string]any)
+		if v, ok := vq["value"]; !ok || v != 0.0 {
+			t.Errorf("%s valueQuantity = %v, want value 0", name, vq)
+		}
+		rr, _ := o["referenceRange"].([]any)
+		if len(rr) != 1 {
+			t.Fatalf("%s referenceRange = %v", name, o["referenceRange"])
+		}
+		low, _ := rr[0].(map[string]any)["low"].(map[string]any)
+		if v, ok := low["value"]; !ok || v != 0.0 {
+			t.Errorf("%s referenceRange low = %v, want value 0", name, low)
+		}
+	}
+
+	// A quantity without a value still has none.
+	body["valueQuantity"] = map[string]any{"unit": "mg/dL"}
+	w = e.do(http.MethodPost, "/api/v1/observations", tok, body)
+	wantStatus(t, w, http.StatusCreated)
+	vq, _ := decode[map[string]any](t, w)["valueQuantity"].(map[string]any)
+	if _, ok := vq["value"]; ok {
+		t.Errorf("valueQuantity without a value = %v", vq)
+	}
+}
+
+func TestLatestObservations(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RoleNurse)
+	writer := e.tokenFor(auth.RolePractitioner)
+	p, other := createPatient(e, writer), createPatient(e, writer)
+	o1, o2 := createObservation(e, writer, p.ID), createObservation(e, writer, p.ID)
+	createObservation(e, writer, other.ID)
+	path := "/api/v1/patients/" + p.ID + "/observations/latest"
+
+	w := e.do(http.MethodGet, path+"?category=vital-signs&code=http://loinc.org|8867-4&code=8480-6&status=final&limit=5", tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	got := decode[handlers.ListResponse[models.Observation]](t, w)
+	if len(got.Data) != 2 {
+		t.Fatalf("data = %+v", got.Data)
+	}
+	f := e.observations.latest[len(e.observations.latest)-1]
+	if f.PatientID.String() != p.ID || f.Category != "vital-signs" || f.Status != "final" || f.Limit != 5 ||
+		len(f.Codes) != 2 || f.Codes[0] != "http://loinc.org|8867-4" || f.Codes[1] != "8480-6" {
+		t.Errorf("filter = %+v", f)
+	}
+	// The read is audited like any other list, with the IDs disclosed.
+	ev, _ := e.audit.last()
+	ids := []string{o1.ID, o2.ID}
+	if ev.Action != string(handlers.ActionList) || ev.ResourceType != "observation" || len(ev.ResourceIDs) != 2 ||
+		!slices.Contains(ids, ev.ResourceIDs[0]) || !slices.Contains(ids, ev.ResourceIDs[1]) {
+		t.Errorf("audit event = %+v", ev)
+	}
+
+	// Defaults: every code, statuses chosen by the store, the maximum limit.
+	w = e.do(http.MethodGet, path, tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	if body := w.Body.String(); !strings.HasPrefix(body, `{"data":[`) {
+		t.Errorf("body = %s", body)
+	}
+	f = e.observations.latest[len(e.observations.latest)-1]
+	if f.Status != "" || f.Codes != nil || f.Limit != handlers.DefaultPaging.MaxLimit {
+		t.Errorf("default filter = %+v", f)
+	}
+
+	// A patient without observations gets an empty list, not null.
+	empty := createPatient(e, writer)
+	w = e.do(http.MethodGet, "/api/v1/patients/"+empty.ID+"/observations/latest", tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	if body := strings.TrimSpace(w.Body.String()); body != `{"data":[]}` {
+		t.Errorf("empty body = %s", body)
+	}
+
+	wantProblem(t, e.do(http.MethodGet, "/api/v1/patients/"+uuid.NewString()+"/observations/latest", tok, nil),
+		http.StatusNotFound, problem.CodeNotFound)
+	wantProblem(t, e.do(http.MethodGet, "/api/v1/patients/nope/observations/latest", tok, nil),
+		http.StatusBadRequest, problem.CodeInvalidRequest)
+	wantProblem(t, e.do(http.MethodGet, path, "", nil), http.StatusUnauthorized, problem.CodeUnauthorized)
+	wantProblem(t, e.do(http.MethodGet, path, e.tokenFor(), nil), http.StatusForbidden, problem.CodeForbidden)
+
+	// The existing route is unchanged.
+	w = e.do(http.MethodGet, "/api/v1/patients/"+p.ID+"/observations", tok, nil)
+	wantStatus(t, w, http.StatusOK)
+	if page := decode[handlers.PageResponse[models.Observation]](t, w); page.Total != 2 || page.Page != 1 {
+		t.Errorf("patient observations = %+v", page)
+	}
+}
+
+func TestLatestObservationsRejectsBadQueries(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RolePractitioner)
+	p := createPatient(e, tok)
+	path := "/api/v1/patients/" + p.ID + "/observations/latest?"
+	tooMany := strings.Repeat("code=1&", 51)
+	tests := []struct {
+		query  string
+		fields []string
+	}{
+		{"status=done", []string{"status"}},
+		{"limit=0", []string{"limit"}},
+		{"limit=101", []string{"limit"}},
+		{"limit=x", []string{"limit"}},
+		{"code=", []string{"code"}},
+		{"code=" + strings.Repeat("9", 501), []string{"code"}},
+		{tooMany, []string{"code"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query[:min(len(tt.query), 20)], func(t *testing.T) {
+			p := wantProblem(t, e.do(http.MethodGet, path+tt.query, tok, nil), http.StatusBadRequest, problem.CodeInvalidRequest)
+			wantFields(t, p, tt.fields...)
+		})
+	}
+}
+
+func TestLatestObservationsFailClosed(t *testing.T) {
+	e := newEnv(t)
+	tok := e.tokenFor(auth.RolePractitioner)
+	p := createPatient(e, tok)
+	createObservation(e, tok, p.ID)
+	path := "/api/v1/patients/" + p.ID + "/observations/latest"
+
+	// Nothing is disclosed when the disclosure cannot be audited.
+	e.audit.err = errBoom
+	wantProblem(t, e.do(http.MethodGet, path, tok, nil), http.StatusInternalServerError, problem.CodeInternal)
+	e.audit.err = nil
+
+	e.observations.err = errBoom
+	w := e.do(http.MethodGet, path, tok, nil)
+	wantProblem(t, w, http.StatusInternalServerError, problem.CodeInternal)
+	if strings.Contains(w.Body.String(), "SELECT") {
+		t.Errorf("internal error leaked: %s", w.Body.String())
 	}
 }

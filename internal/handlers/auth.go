@@ -24,7 +24,7 @@ type UserStore interface {
 	Create(ctx context.Context, u *models.User) error
 	Get(ctx context.Context, id uuid.UUID) (*models.User, error)
 	GetByEmail(ctx context.Context, email string) (*models.User, error)
-	List(ctx context.Context, page store.Page) ([]models.User, int, error)
+	List(ctx context.Context, f store.UserFilter, page store.Page) ([]models.User, int, error)
 	Update(ctx context.Context, id uuid.UUID, upd store.UserUpdate) (*models.User, error)
 	SetPassword(ctx context.Context, id uuid.UUID, hash string) (*models.User, error)
 	RecordLogin(ctx context.Context, id uuid.UUID) error

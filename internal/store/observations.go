@@ -38,7 +38,15 @@ type ObservationFilter struct {
 	Code string
 	From *time.Time
 	To   *time.Time
+	// Sort takes the keys in ObservationSortKeys. The default is most
+	// recent first.
+	Sort Sort
 }
+
+// ObservationSortKeys are the keys observations can be sorted by.
+var ObservationSortKeys = []string{"effectiveAt"}
+
+var observationSort = map[string]sortColumn{"effectiveAt": {expr: "effective_at"}}
 
 const observationColumns = `id, patient_id, status, effective_at, resource, created_at, updated_at, created_by`
 
@@ -151,60 +159,127 @@ func (r *Observations) Get(ctx context.Context, id uuid.UUID) (*models.Observati
 	return r.scan(r.db.QueryRow(ctx, `SELECT `+observationColumns+` FROM observations WHERE id = $1`, id))
 }
 
-// List returns the observations matching f, most recent first, and the
-// total number of matches.
-func (r *Observations) List(ctx context.Context, f ObservationFilter, page Page) ([]models.Observation, int, error) {
-	var (
-		where []string
-		args  []any
-	)
-	add := func(cond string, arg any) {
-		args = append(args, arg)
-		where = append(where, fmt.Sprintf(cond, len(args)))
-	}
+// filter returns the WHERE clause and parameters selecting f.
+func (r *Observations) filter(f ObservationFilter) (string, []any) {
+	var w where
 	if f.PatientID != nil {
-		add("patient_id = $%d", *f.PatientID)
+		w.add("patient_id = $%d", *f.PatientID)
 	}
 	if f.Status != "" {
-		add("status = $%d", f.Status)
+		w.add("status = $%d", f.Status)
+	}
+	// Across all patients the category and code filters use their GIN
+	// indexes. Within one patient they are written as "= ANY", which means
+	// the same but cannot use those indexes, so the patient's rows come from
+	// the patient index alone. Otherwise the planner intersects the patient
+	// index with the posting list of a common code or category, which grows
+	// with the whole table rather than with the patient's history.
+	contains := "%s @> ARRAY[$%%d::text]"
+	if f.PatientID != nil {
+		contains = "$%%d = ANY (%s)"
 	}
 	if f.Category != "" {
-		add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
+		w.add(fmt.Sprintf(contains, "category"), strings.ToLower(strings.TrimSpace(f.Category)))
 	}
 	if f.Code != "" {
-		add("code_bidx @> ARRAY[$%d::text]", r.phi.index(indexObsCode, NormaliseCode(f.Code)))
+		w.add(fmt.Sprintf(contains, "code_bidx"), r.phi.index(indexObsCode, NormaliseCode(f.Code)))
 	}
 	if f.From != nil {
-		add("effective_at >= $%d", f.From.UTC())
+		w.add("effective_at >= $%d", f.From.UTC())
 	}
 	if f.To != nil {
-		add("effective_at <= $%d", f.To.UTC())
+		w.add("effective_at <= $%d", f.To.UTC())
 	}
-	cond := ""
-	if len(where) > 0 {
-		cond = " WHERE " + strings.Join(where, " AND ")
-	}
+	return w.sql(), w.args
+}
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM observations`+cond, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	args = append(args, page.Limit, page.Offset)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`SELECT %s FROM observations%s ORDER BY effective_at DESC, id LIMIT $%d OFFSET $%d`,
-		observationColumns, cond, len(args)-1, len(args)), args...)
+// List returns the observations matching f, by default most recent first,
+// and the total number of matches.
+func (r *Observations) List(ctx context.Context, f ObservationFilter, page Page) ([]models.Observation, int, error) {
+	order, err := orderBy(f.Sort, observationSort, "effective_at DESC, id")
 	if err != nil {
-		return nil, 0, mapError(err)
+		return nil, 0, err
+	}
+	cond, args := r.filter(f)
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM observations`+cond, args,
+		fmt.Sprintf(`SELECT %s FROM observations%s%s LIMIT $%d OFFSET $%d`,
+			observationColumns, cond, order, len(pageArgs)-1, len(pageArgs)), pageArgs, r.scanValue)
+}
+
+// scanValue scans one observation row by value.
+func (r *Observations) scanValue(row pgx.Rows) (models.Observation, error) {
+	o, err := r.scan(row)
+	if err != nil {
+		return models.Observation{}, err
+	}
+	return *o, nil
+}
+
+// LatestFilter selects a patient's latest observations.
+type LatestFilter struct {
+	PatientID uuid.UUID
+	// Category matches a category code such as "vital-signs".
+	Category string
+	// Codes limits the result to these codes, each "system|code" or a bare
+	// code. Empty means every code.
+	Codes []string
+	// Status matches one status. Empty means every status except
+	// entered-in-error and cancelled, which were never valid results.
+	Status string
+	// Limit caps the number of observations returned.
+	Limit int
+}
+
+// invalidStatuses are left out of the latest readings unless asked for.
+var invalidStatuses = []string{"entered-in-error", "cancelled"}
+
+// Latest returns, for each code among the patient's matching observations,
+// the most recent observation with that code, newest first. Ties on the
+// effective time go to the same observation the list shows first. An
+// observation coded both by system and bare counts for both, but appears
+// once; observations with only a text code have no code and are left out.
+//
+// Codes are only stored as blind indexes, so the grouping happens on the
+// index values. The patient's rows come from the patient index.
+func (r *Observations) Latest(ctx context.Context, f LatestFilter) ([]models.Observation, error) {
+	var w where
+	w.add("patient_id = $%d", f.PatientID)
+	// "= ANY" keeps the plan on the patient index; see filter.
+	if f.Category != "" {
+		w.add("$%d = ANY (category)", strings.ToLower(strings.TrimSpace(f.Category)))
+	}
+	if f.Status != "" {
+		w.add("status = $%d", f.Status)
+	} else {
+		w.add("status <> ALL ($%d::text[])", invalidStatuses)
+	}
+	if len(f.Codes) > 0 {
+		w.add("c.idx = ANY ($%d::text[])", r.phi.indexes(indexObsCode, NormaliseCode, f.Codes...))
+	}
+	args := append(w.args, f.Limit)
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		SELECT %s FROM observations
+		WHERE id IN (
+			SELECT DISTINCT ON (c.idx) o.id
+			FROM observations o CROSS JOIN LATERAL unnest(o.code_bidx) AS c(idx)%s
+			ORDER BY c.idx, o.effective_at DESC, o.id
+		)
+		ORDER BY effective_at DESC, id
+		LIMIT $%d`, observationColumns, w.sql(), len(args)), args...)
+	if err != nil {
+		return nil, mapError(err)
 	}
 	defer rows.Close()
 	out := []models.Observation{}
 	for rows.Next() {
-		o, err := r.scan(rows)
+		o, err := r.scanValue(rows)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		out = append(out, *o)
+		out = append(out, o)
 	}
-	return out, total, mapError(rows.Err())
+	return out, mapError(rows.Err())
 }
 
 // Update replaces the observation's resource; o is updated with the stored

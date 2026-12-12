@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -79,14 +80,37 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	c.JSON(http.StatusCreated, user.Info())
 }
 
-// GetUsers handles GET /users.
+// roleNames returns every supported role.
+func roleNames() []string {
+	roles := auth.AllRoles()
+	out := make([]string, len(roles))
+	for i, r := range roles {
+		out[i] = string(r)
+	}
+	return out
+}
+
+// maxUserQuery bounds the user search term, the length of an email address.
+const maxUserQuery = 254
+
+// GetUsers handles GET /users, by default in email order. q searches part
+// of the email address or name, ignoring case; role and active filter.
 func (h *UserHandler) GetUsers(c *gin.Context) {
 	var errs queryErrors
 	page, pageNo, limit := h.paging.page(c, &errs)
+	f := store.UserFilter{
+		Query:  c.Query("q"),
+		Role:   queryEnum(c, "role", &errs, roleNames()...),
+		Active: queryBool(c, "active", &errs),
+		Sort:   querySort(c, &errs, store.UserSortKeys),
+	}
+	if len(f.Query) > maxUserQuery {
+		errs.add("q", "must be at most "+strconv.Itoa(maxUserQuery)+" characters")
+	}
 	if errs.write(c) {
 		return
 	}
-	users, total, err := h.users.List(c.Request.Context(), page)
+	users, total, err := h.users.List(c.Request.Context(), f, page)
 	if err != nil {
 		internalError(c, "list users", err)
 		return

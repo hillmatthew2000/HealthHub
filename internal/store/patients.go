@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,7 +35,15 @@ type PatientFilter struct {
 	Telecom   string
 	Gender    string
 	Active    *bool
+	// Sort takes the keys in PatientSortKeys. The default is newest first.
+	Sort Sort
 }
+
+// PatientSortKeys are the keys patients can be sorted by. Names and other
+// resource fields are encrypted, so only record metadata can be sorted on.
+var PatientSortKeys = []string{"createdAt"}
+
+var patientSort = map[string]sortColumn{"createdAt": {expr: "created_at"}}
 
 const patientColumns = `id, active, gender, resource, created_at, updated_at, created_by`
 
@@ -141,60 +148,44 @@ func (r *Patients) Exists(ctx context.Context, id uuid.UUID) (bool, error) {
 	return ok, mapError(err)
 }
 
-// List returns the patients matching f, newest first, and the total number
-// of matches.
+// List returns the patients matching f, by default newest first, and the
+// total number of matches.
 func (r *Patients) List(ctx context.Context, f PatientFilter, page Page) ([]models.Patient, int, error) {
-	var (
-		where []string
-		args  []any
-	)
-	add := func(cond string, arg any) {
-		args = append(args, arg)
-		where = append(where, fmt.Sprintf(cond, len(args)))
-	}
+	var w where
 	if f.Family != "" {
-		add("family_bidx @> ARRAY[$%d::text]", r.phi.index(indexFamily, NormaliseName(f.Family)))
+		w.add("family_bidx @> ARRAY[$%d::text]", r.phi.index(indexFamily, NormaliseName(f.Family)))
 	}
 	if f.BirthDate != nil {
-		add("birthdate_bidx = $%d", r.phi.index(indexBirthDate, f.BirthDate.String()))
+		w.add("birthdate_bidx = $%d", r.phi.index(indexBirthDate, f.BirthDate.String()))
 	}
 	if f.Telecom != "" {
 		// The contact system is unknown at search time, so match either
 		// normalisation.
-		add("telecom_bidx && $%d::text[]", r.phi.indexes(indexTelecom, func(s string) string { return s },
+		w.add("telecom_bidx && $%d::text[]", r.phi.indexes(indexTelecom, func(s string) string { return s },
 			NormaliseTelecom("phone", f.Telecom), NormaliseTelecom("email", f.Telecom)))
 	}
 	if f.Gender != "" {
-		add("gender = $%d", f.Gender)
+		w.add("gender = $%d", f.Gender)
 	}
 	if f.Active != nil {
-		add("active = $%d", *f.Active)
+		w.add("active = $%d", *f.Active)
 	}
-	cond := ""
-	if len(where) > 0 {
-		cond = " WHERE " + strings.Join(where, " AND ")
-	}
-
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM patients`+cond, args...).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
-	}
-	args = append(args, page.Limit, page.Offset)
-	rows, err := r.db.Query(ctx, fmt.Sprintf(`SELECT %s FROM patients%s ORDER BY created_at DESC, id LIMIT $%d OFFSET $%d`,
-		patientColumns, cond, len(args)-1, len(args)), args...)
+	order, err := orderBy(f.Sort, patientSort, "created_at DESC, id")
 	if err != nil {
-		return nil, 0, mapError(err)
+		return nil, 0, err
 	}
-	defer rows.Close()
-	patients := []models.Patient{}
-	for rows.Next() {
-		p, err := r.scan(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		patients = append(patients, *p)
-	}
-	return patients, total, mapError(rows.Err())
+	cond, args := w.sql(), w.args
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM patients`+cond, args,
+		fmt.Sprintf(`SELECT %s FROM patients%s%s LIMIT $%d OFFSET $%d`,
+			patientColumns, cond, order, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		func(row pgx.Rows) (models.Patient, error) {
+			p, err := r.scan(row)
+			if err != nil {
+				return models.Patient{}, err
+			}
+			return *p, nil
+		})
 }
 
 // Update replaces the patient's resource. ID and creation metadata are

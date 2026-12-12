@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,27 +82,63 @@ func (r *Users) GetByEmail(ctx context.Context, email string) (*models.User, err
 	return scanUser(r.db.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email))
 }
 
-// List returns users ordered by email, and the total number of users.
-func (r *Users) List(ctx context.Context, page Page) ([]models.User, int, error) {
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&total); err != nil {
-		return nil, 0, mapError(err)
+// UserFilter narrows a user listing. The zero value lists every account in
+// email order.
+type UserFilter struct {
+	// Query matches part of the email address, first name or last name,
+	// ignoring case.
+	Query  string
+	Role   string
+	Active *bool
+	// Sort takes the keys in UserSortKeys.
+	Sort Sort
+}
+
+// UserSortKeys are the keys users can be sorted by.
+var UserSortKeys = []string{"email", "firstName", "lastName", "createdAt", "lastLoginAt"}
+
+var userSort = map[string]sortColumn{
+	"email":       {expr: "email"},
+	"firstName":   {expr: "first_name"},
+	"lastName":    {expr: "last_name"},
+	"createdAt":   {expr: "created_at"},
+	"lastLoginAt": {expr: "last_login_at", nullable: true},
+}
+
+// likeEscaper escapes the LIKE wildcards in a search term, so "_" and "%"
+// match themselves.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// List returns the users matching f, by default ordered by email, and the
+// number of matches.
+func (r *Users) List(ctx context.Context, f UserFilter, page Page) ([]models.User, int, error) {
+	var w where
+	if q := strings.TrimSpace(f.Query); q != "" {
+		w.add("(email ILIKE $%[1]d OR first_name ILIKE $%[1]d OR last_name ILIKE $%[1]d)",
+			"%"+likeEscaper.Replace(q)+"%")
 	}
-	rows, err := r.db.Query(ctx, `SELECT `+userColumns+` FROM users ORDER BY email LIMIT $1 OFFSET $2`,
-		page.Limit, page.Offset)
+	if f.Role != "" {
+		w.add("$%d = ANY (roles)", f.Role)
+	}
+	if f.Active != nil {
+		w.add("active = $%d", *f.Active)
+	}
+	order, err := orderBy(f.Sort, userSort, "email")
 	if err != nil {
-		return nil, 0, mapError(err)
+		return nil, 0, err
 	}
-	defer rows.Close()
-	users := []models.User{}
-	for rows.Next() {
-		u, err := scanUser(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		users = append(users, *u)
-	}
-	return users, total, mapError(rows.Err())
+	cond, args := w.sql(), w.args
+	pageArgs := append(args[:len(args):len(args)], page.Limit, page.Offset)
+	return countAndList(ctx, r.db, `SELECT count(*) FROM users`+cond, args,
+		fmt.Sprintf(`SELECT %s FROM users%s%s LIMIT $%d OFFSET $%d`,
+			userColumns, cond, order, len(pageArgs)-1, len(pageArgs)), pageArgs,
+		func(row pgx.Rows) (models.User, error) {
+			u, err := scanUser(row)
+			if err != nil {
+				return models.User{}, err
+			}
+			return *u, nil
+		})
 }
 
 // UserUpdate lists the fields that may be changed after an account is

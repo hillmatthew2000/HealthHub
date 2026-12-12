@@ -1,7 +1,10 @@
 package store
 
 import (
+	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestMigrationsAreOrderedAndNamed(t *testing.T) {
@@ -40,5 +43,52 @@ func TestNormaliseTelecom(t *testing.T) {
 func TestNormaliseName(t *testing.T) {
 	if got := NormaliseName("  van der   BERG "); got != "van der berg" {
 		t.Errorf("NormaliseName = %q", got)
+	}
+}
+
+func TestConfigureSessions(t *testing.T) {
+	pc, err := pgxpool.ParseConfig("postgres://app@127.0.0.1/healthhub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureSessions(pc)
+	params := pc.ConnConfig.RuntimeParams
+	if params["plan_cache_mode"] != "force_custom_plan" || params["timezone"] != "UTC" ||
+		params["application_name"] != "healthhub" || pc.AfterConnect == nil {
+		t.Errorf("defaults = %v", params)
+	}
+
+	// Settings in the connection string win.
+	pc, err = pgxpool.ParseConfig("postgres://app@127.0.0.1/healthhub?plan_cache_mode=auto&application_name=api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureSessions(pc)
+	if got := pc.ConnConfig.RuntimeParams; got["plan_cache_mode"] != "auto" || got["application_name"] != "api" {
+		t.Errorf("overrides = %v", got)
+	}
+}
+
+func TestOrderBy(t *testing.T) {
+	keys := map[string]sortColumn{"createdAt": {expr: "created_at"}, "lastLoginAt": {expr: "last_login_at", nullable: true}}
+	tests := []struct {
+		s    Sort
+		want string
+	}{
+		{Sort{}, " ORDER BY email"},
+		{Sort{Key: "createdAt"}, " ORDER BY created_at ASC, id"},
+		{Sort{Key: "createdAt", Desc: true}, " ORDER BY created_at DESC, id"},
+		{Sort{Key: "lastLoginAt", Desc: true}, " ORDER BY last_login_at DESC NULLS LAST, id"},
+	}
+	for _, tt := range tests {
+		got, err := orderBy(tt.s, keys, "email")
+		if err != nil || got != tt.want {
+			t.Errorf("orderBy(%+v) = %q, %v; want %q", tt.s, got, err, tt.want)
+		}
+	}
+	for _, key := range []string{"email", "created_at", "createdAt; DROP TABLE users", "id"} {
+		if _, err := orderBy(Sort{Key: key}, keys, "email"); !errors.Is(err, ErrUnknownSortKey) {
+			t.Errorf("orderBy(%q): err = %v, want ErrUnknownSortKey", key, err)
+		}
 	}
 }
