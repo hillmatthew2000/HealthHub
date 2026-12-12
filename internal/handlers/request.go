@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -182,6 +183,26 @@ func queryEnum(c *gin.Context, name string, errs *queryErrors, allowed ...string
 	}
 	errs.add(name, "must be one of: "+strings.Join(allowed, " "))
 	return ""
+}
+
+// querySort parses the optional sort parameter: one of keys, or one of keys
+// prefixed with "-" for descending order. Without it the list keeps its
+// default order.
+func querySort(c *gin.Context, errs *queryErrors, keys []string) store.Sort {
+	v, ok := c.GetQuery("sort")
+	if !ok {
+		return store.Sort{}
+	}
+	key, desc := strings.CutPrefix(v, "-")
+	if slices.Contains(keys, key) {
+		return store.Sort{Key: key, Desc: desc}
+	}
+	allowed := make([]string, 0, 2*len(keys))
+	for _, k := range keys {
+		allowed = append(allowed, k, "-"+k)
+	}
+	errs.add("sort", "must be one of: "+strings.Join(allowed, " "))
+	return store.Sort{}
 }
 
 // queryTime parses an optional RFC 3339 timestamp or YYYY-MM-DD date. A date

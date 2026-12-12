@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,9 +24,10 @@ import (
 // makes every call fail, to test the 500 path.
 
 type fakeUsers struct {
-	mu   sync.Mutex
-	byID map[string]*models.User
-	err  error
+	mu      sync.Mutex
+	byID    map[string]*models.User
+	err     error
+	filters []store.UserFilter
 }
 
 func newFakeUsers() *fakeUsers { return &fakeUsers{byID: map[string]*models.User{}} }
@@ -82,14 +84,24 @@ func (f *fakeUsers) GetByEmail(_ context.Context, email string) (*models.User, e
 	return nil, store.ErrNotFound
 }
 
-func (f *fakeUsers) List(_ context.Context, page store.Page) ([]models.User, int, error) {
+// List applies the search and filters, in email order; the sort keys are
+// covered by the store's integration tests.
+func (f *fakeUsers) List(_ context.Context, filter store.UserFilter, page store.Page) ([]models.User, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, 0, f.err
 	}
+	f.filters = append(f.filters, filter)
+	q := strings.ToLower(strings.TrimSpace(filter.Query))
 	all := make([]models.User, 0, len(f.byID))
 	for _, u := range f.byID {
+		name := strings.ToLower(u.Email + " " + u.FirstName + " " + u.LastName)
+		if (q != "" && !strings.Contains(name, q)) ||
+			(filter.Role != "" && !slices.Contains(u.Roles, filter.Role)) ||
+			(filter.Active != nil && u.Active != *filter.Active) {
+			continue
+		}
 		all = append(all, *u)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Email < all[j].Email })

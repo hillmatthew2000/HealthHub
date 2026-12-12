@@ -786,13 +786,38 @@ paths:
       tags:
         - Users
       summary: List accounts
-      description: Accounts sorted by email. Admin only.
+      description: >-
+        Accounts sorted by email unless sort is given, optionally searched
+        and filtered. Admin only.
       operationId: getUsers
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          description: Part of the email address, first name or last name, ignoring case.
+          schema:
+            type: string
+            maxLength: 254
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: >-
+            Sort key, prefixed with - for descending order. Accounts that
+            never signed in come last when sorting by lastLoginAt. Ties are
+            broken by ID.
+          schema:
+            type: string
+            enum: [email, -email, firstName, -firstName, lastName, -lastName, createdAt, -createdAt, lastLoginAt, -lastLoginAt]
       responses:
         '200':
           description: One page of accounts

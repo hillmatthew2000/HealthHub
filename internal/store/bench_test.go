@@ -251,7 +251,12 @@ func BenchmarkReadPaths(b *testing.B) {
 	})
 
 	run("users/list", func(int) error {
-		_, _, err := f.users.List(ctx, page(20, 0))
+		_, _, err := f.users.List(ctx, UserFilter{}, page(20, 0))
+		return err
+	})
+	run("users/search", func(int) error {
+		_, _, err := f.users.List(ctx, UserFilter{Query: "member01", Role: "nurse",
+			Sort: Sort{Key: "lastLoginAt", Desc: true}}, page(20, 0))
 		return err
 	})
 }

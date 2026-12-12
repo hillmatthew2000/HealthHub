@@ -198,3 +198,42 @@ func countAndList[T any](ctx context.Context, db DB, countSQL string, countArgs 
 	}
 	return out, total, nil
 }
+
+// Sort orders a list by one of a repository's sort keys, such as
+// "createdAt". The zero value keeps the repository's default order.
+type Sort struct {
+	Key  string
+	Desc bool
+}
+
+// ErrUnknownSortKey is returned for a sort key a list does not offer.
+var ErrUnknownSortKey = errors.New("store: unknown sort key")
+
+// sortColumn is the SQL a sort key orders by.
+type sortColumn struct {
+	expr string
+	// nullable columns sort their NULLs last in either direction.
+	nullable bool
+}
+
+// orderBy returns the ORDER BY clause for s. Only the expressions in keys
+// reach the SQL; the key itself never does. id breaks ties so that pages
+// do not overlap.
+func orderBy(s Sort, keys map[string]sortColumn, fallback string) (string, error) {
+	if s.Key == "" {
+		return " ORDER BY " + fallback, nil
+	}
+	col, ok := keys[s.Key]
+	if !ok {
+		return "", fmt.Errorf("%w %q", ErrUnknownSortKey, s.Key)
+	}
+	dir := " ASC"
+	if s.Desc {
+		dir = " DESC"
+	}
+	nulls := ""
+	if col.nullable {
+		nulls = " NULLS LAST"
+	}
+	return " ORDER BY " + col.expr + dir + nulls + ", id", nil
+}

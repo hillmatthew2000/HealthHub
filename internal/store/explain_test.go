@@ -104,7 +104,11 @@ func BenchmarkExplainReadPaths(b *testing.B) {
 			_, _, err := audit.List(ctx, AuditFilter{ResourceID: &pid}, Page{Limit: 20})
 			return err
 		}},
-		{"users/list", func() error { _, _, err := users.List(ctx, Page{Limit: 20}); return err }},
+		{"users/list", func() error { _, _, err := users.List(ctx, UserFilter{}, Page{Limit: 20}); return err }},
+		{"users/search", func() error {
+			_, _, err := users.List(ctx, UserFilter{Query: "member01", Role: "nurse", Sort: Sort{Key: "lastLoginAt", Desc: true}}, Page{Limit: 20})
+			return err
+		}},
 	}
 	for _, c := range cases {
 		rec.stmts = nil

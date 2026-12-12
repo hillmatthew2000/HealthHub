@@ -211,7 +211,7 @@ func TestUsers(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Errorf("CountAdmins = %d, %v", n, err)
 	}
-	list, total, err := users.List(ctx, Page{Limit: 1})
+	list, total, err := users.List(ctx, UserFilter{}, Page{Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -771,5 +771,77 @@ func TestLatestObservations(t *testing.T) {
 	none, err := observations.Latest(ctx, LatestFilter{PatientID: uuid.New(), Limit: 10})
 	if err != nil || none == nil || len(none) != 0 {
 		t.Errorf("unknown patient = %v, %v", none, err)
+	}
+}
+
+func TestUserSearchFiltersAndSort(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	users := NewUsers(pool)
+	users.now = ticker()
+	mk := func(email, first, last string, active bool, roles ...string) *models.User {
+		u := &models.User{Email: email, PasswordHash: "hash", FirstName: first, LastName: last, Roles: roles, Active: active}
+		if err := users.Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	ana := mk("ana@example.org", "Ana", "Rivera", true, "nurse")
+	bob := mk("bob_smith@example.org", "Bob", "Smith", true, "admin", "practitioner")
+	cy := mk("cy@clinic.test", "Cy", "Abbott", false, "nurse")
+	for _, u := range []*models.User{bob, ana} {
+		if err := users.RecordLogin(ctx, uuid.MustParse(u.ID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name string
+		f    UserFilter
+		want []*models.User
+	}{
+		{"default: email order", UserFilter{}, []*models.User{ana, bob, cy}},
+		{"email part, any case", UserFilter{Query: "EXAMPLE.org"}, []*models.User{ana, bob}},
+		{"last name", UserFilter{Query: " rivera "}, []*models.User{ana}},
+		{"first name", UserFilter{Query: "cy"}, []*models.User{cy}},
+		{"underscore is literal", UserFilter{Query: "_"}, []*models.User{bob}},
+		{"percent is literal", UserFilter{Query: "%"}, nil},
+		{"backslash is literal", UserFilter{Query: `\`}, nil},
+		{"role", UserFilter{Role: "nurse"}, []*models.User{ana, cy}},
+		{"active", UserFilter{Active: ptr(false)}, []*models.User{cy}},
+		{"combined", UserFilter{Query: "a", Role: "nurse", Active: ptr(true)}, []*models.User{ana}},
+		{"last name order", UserFilter{Sort: Sort{Key: "lastName"}}, []*models.User{cy, ana, bob}},
+		{"first name, descending", UserFilter{Sort: Sort{Key: "firstName", Desc: true}}, []*models.User{cy, bob, ana}},
+		{"newest first", UserFilter{Sort: Sort{Key: "createdAt", Desc: true}}, []*models.User{cy, bob, ana}},
+		{"email, descending", UserFilter{Sort: Sort{Key: "email", Desc: true}}, []*models.User{cy, bob, ana}},
+		// Accounts that never signed in come last either way.
+		{"last login, descending", UserFilter{Sort: Sort{Key: "lastLoginAt", Desc: true}}, []*models.User{ana, bob, cy}},
+		{"last login", UserFilter{Sort: Sort{Key: "lastLoginAt"}}, []*models.User{bob, ana, cy}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list, total, err := users.List(ctx, tt.f, Page{Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, want []string
+			for _, u := range list {
+				got = append(got, u.Email)
+			}
+			for _, u := range tt.want {
+				want = append(want, u.Email)
+			}
+			if total != len(tt.want) || !slices.Equal(got, want) {
+				t.Errorf("got %v (total %d), want %v", got, total, want)
+			}
+		})
+	}
+
+	second, total, err := users.List(ctx, UserFilter{Sort: Sort{Key: "lastName"}}, Page{Limit: 1, Offset: 1})
+	if err != nil || total != 3 || len(second) != 1 || second[0].ID != ana.ID {
+		t.Errorf("second page = %v %d %v", second, total, err)
+	}
+	if _, _, err := users.List(ctx, UserFilter{Sort: Sort{Key: "password_hash"}}, Page{Limit: 1}); !errors.Is(err, ErrUnknownSortKey) {
+		t.Errorf("unknown sort key: err = %v", err)
 	}
 }

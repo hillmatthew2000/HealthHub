@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,5 +66,29 @@ func TestConfigureSessions(t *testing.T) {
 	configureSessions(pc)
 	if got := pc.ConnConfig.RuntimeParams; got["plan_cache_mode"] != "auto" || got["application_name"] != "api" {
 		t.Errorf("overrides = %v", got)
+	}
+}
+
+func TestOrderBy(t *testing.T) {
+	keys := map[string]sortColumn{"createdAt": {expr: "created_at"}, "lastLoginAt": {expr: "last_login_at", nullable: true}}
+	tests := []struct {
+		s    Sort
+		want string
+	}{
+		{Sort{}, " ORDER BY email"},
+		{Sort{Key: "createdAt"}, " ORDER BY created_at ASC, id"},
+		{Sort{Key: "createdAt", Desc: true}, " ORDER BY created_at DESC, id"},
+		{Sort{Key: "lastLoginAt", Desc: true}, " ORDER BY last_login_at DESC NULLS LAST, id"},
+	}
+	for _, tt := range tests {
+		got, err := orderBy(tt.s, keys, "email")
+		if err != nil || got != tt.want {
+			t.Errorf("orderBy(%+v) = %q, %v; want %q", tt.s, got, err, tt.want)
+		}
+	}
+	for _, key := range []string{"email", "created_at", "createdAt; DROP TABLE users", "id"} {
+		if _, err := orderBy(Sort{Key: key}, keys, "email"); !errors.Is(err, ErrUnknownSortKey) {
+			t.Errorf("orderBy(%q): err = %v, want ErrUnknownSortKey", key, err)
+		}
 	}
 }
