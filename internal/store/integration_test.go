@@ -25,7 +25,7 @@ const TestDatabaseURLEnv = "HEALTHHUB_TEST_DATABASE_URL"
 
 // testDB returns a pool whose search_path points at a fresh, migrated
 // schema. The test is skipped when no database is configured.
-func testDB(t *testing.T) *pgxpool.Pool {
+func testDB(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv(TestDatabaseURLEnv)
 	if url == "" {
@@ -68,7 +68,7 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func testKeys(t *testing.T) *encryption.Keys {
+func testKeys(t testing.TB) *encryption.Keys {
 	t.Helper()
 	k, err := encryption.NewKeys(bytes.Repeat([]byte{7}, encryption.KeySize))
 	if err != nil {
