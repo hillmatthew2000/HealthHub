@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -135,4 +136,25 @@ func mapError(err error) error {
 		}
 	}
 	return err
+}
+
+// where accumulates the conditions of a filtered query. Values are always
+// passed as parameters: a condition holds only the placeholder for its
+// value, as "%d" for the parameter number.
+type where struct {
+	conds []string
+	args  []any
+}
+
+func (w *where) add(cond string, arg any) {
+	w.args = append(w.args, arg)
+	w.conds = append(w.conds, fmt.Sprintf(cond, len(w.args)))
+}
+
+// sql returns the WHERE clause, or "" when there are no conditions.
+func (w *where) sql() string {
+	if len(w.conds) == 0 {
+		return ""
+	}
+	return " WHERE " + strings.Join(w.conds, " AND ")
 }

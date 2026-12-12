@@ -151,39 +151,34 @@ func (r *Observations) Get(ctx context.Context, id uuid.UUID) (*models.Observati
 	return r.scan(r.db.QueryRow(ctx, `SELECT `+observationColumns+` FROM observations WHERE id = $1`, id))
 }
 
+// filter returns the WHERE clause and parameters selecting f.
+func (r *Observations) filter(f ObservationFilter) (string, []any) {
+	var w where
+	if f.PatientID != nil {
+		w.add("patient_id = $%d", *f.PatientID)
+	}
+	if f.Status != "" {
+		w.add("status = $%d", f.Status)
+	}
+	if f.Category != "" {
+		w.add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
+	}
+	if f.Code != "" {
+		w.add("code_bidx @> ARRAY[$%d::text]", r.phi.index(indexObsCode, NormaliseCode(f.Code)))
+	}
+	if f.From != nil {
+		w.add("effective_at >= $%d", f.From.UTC())
+	}
+	if f.To != nil {
+		w.add("effective_at <= $%d", f.To.UTC())
+	}
+	return w.sql(), w.args
+}
+
 // List returns the observations matching f, most recent first, and the
 // total number of matches.
 func (r *Observations) List(ctx context.Context, f ObservationFilter, page Page) ([]models.Observation, int, error) {
-	var (
-		where []string
-		args  []any
-	)
-	add := func(cond string, arg any) {
-		args = append(args, arg)
-		where = append(where, fmt.Sprintf(cond, len(args)))
-	}
-	if f.PatientID != nil {
-		add("patient_id = $%d", *f.PatientID)
-	}
-	if f.Status != "" {
-		add("status = $%d", f.Status)
-	}
-	if f.Category != "" {
-		add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
-	}
-	if f.Code != "" {
-		add("code_bidx @> ARRAY[$%d::text]", r.phi.index(indexObsCode, NormaliseCode(f.Code)))
-	}
-	if f.From != nil {
-		add("effective_at >= $%d", f.From.UTC())
-	}
-	if f.To != nil {
-		add("effective_at <= $%d", f.To.UTC())
-	}
-	cond := ""
-	if len(where) > 0 {
-		cond = " WHERE " + strings.Join(where, " AND ")
-	}
+	cond, args := r.filter(f)
 
 	var total int
 	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM observations`+cond, args...).Scan(&total); err != nil {

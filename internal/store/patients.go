@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -144,36 +143,26 @@ func (r *Patients) Exists(ctx context.Context, id uuid.UUID) (bool, error) {
 // List returns the patients matching f, newest first, and the total number
 // of matches.
 func (r *Patients) List(ctx context.Context, f PatientFilter, page Page) ([]models.Patient, int, error) {
-	var (
-		where []string
-		args  []any
-	)
-	add := func(cond string, arg any) {
-		args = append(args, arg)
-		where = append(where, fmt.Sprintf(cond, len(args)))
-	}
+	var w where
 	if f.Family != "" {
-		add("family_bidx @> ARRAY[$%d::text]", r.phi.index(indexFamily, NormaliseName(f.Family)))
+		w.add("family_bidx @> ARRAY[$%d::text]", r.phi.index(indexFamily, NormaliseName(f.Family)))
 	}
 	if f.BirthDate != nil {
-		add("birthdate_bidx = $%d", r.phi.index(indexBirthDate, f.BirthDate.String()))
+		w.add("birthdate_bidx = $%d", r.phi.index(indexBirthDate, f.BirthDate.String()))
 	}
 	if f.Telecom != "" {
 		// The contact system is unknown at search time, so match either
 		// normalisation.
-		add("telecom_bidx && $%d::text[]", r.phi.indexes(indexTelecom, func(s string) string { return s },
+		w.add("telecom_bidx && $%d::text[]", r.phi.indexes(indexTelecom, func(s string) string { return s },
 			NormaliseTelecom("phone", f.Telecom), NormaliseTelecom("email", f.Telecom)))
 	}
 	if f.Gender != "" {
-		add("gender = $%d", f.Gender)
+		w.add("gender = $%d", f.Gender)
 	}
 	if f.Active != nil {
-		add("active = $%d", *f.Active)
+		w.add("active = $%d", *f.Active)
 	}
-	cond := ""
-	if len(where) > 0 {
-		cond = " WHERE " + strings.Join(where, " AND ")
-	}
+	cond, args := w.sql(), w.args
 
 	var total int
 	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM patients`+cond, args...).Scan(&total); err != nil {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -134,6 +135,37 @@ func TestAuditLog(t *testing.T) {
 	_, total, err = log.List(ctx, AuditFilter{ActorID: ptr(uuid.MustParse(actor)), From: &from, ResourceType: "patient"}, Page{Limit: 10})
 	if err != nil || total != 1 {
 		t.Errorf("by actor and time = %d, %v", total, err)
+	}
+	to := first.OccurredAt
+	filters := []struct {
+		name string
+		f    AuditFilter
+		want []string
+	}{
+		{"actor", AuditFilter{ActorID: ptr(uuid.MustParse(actor))}, []string{"list", "create"}},
+		{"unknown actor", AuditFilter{ActorID: ptr(uuid.New())}, nil},
+		{"resource type", AuditFilter{ResourceType: "observation"}, []string{"read"}},
+		{"from", AuditFilter{From: &from}, []string{"read", "list"}},
+		{"to", AuditFilter{To: &to}, []string{"create"}},
+		{"every filter", AuditFilter{ActorID: ptr(uuid.MustParse(actor)), ResourceID: ptr(uuid.MustParse(p1)),
+			ResourceType: "patient", From: &to, To: &from}, []string{"list", "create"}},
+	}
+	for _, tt := range filters {
+		got, total, err := log.List(ctx, tt.f, Page{Limit: 10})
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		actions := make([]string, len(got))
+		for i, e := range got {
+			actions[i] = e.Action
+		}
+		if total != len(tt.want) || !slices.Equal(actions, tt.want) {
+			t.Errorf("%s: got %v (total %d), want %v", tt.name, actions, total, tt.want)
+		}
+	}
+	second, total, err := log.List(ctx, AuditFilter{ActorID: ptr(uuid.MustParse(actor))}, Page{Limit: 1, Offset: 1})
+	if err != nil || total != 2 || len(second) != 1 || second[0].Action != "create" {
+		t.Errorf("second page = %d %+v, %v", total, second, err)
 	}
 
 	if _, err := pool.Exec(ctx, `UPDATE audit_log SET action = 'delete'`); err == nil {
