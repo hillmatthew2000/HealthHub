@@ -420,6 +420,11 @@ func TestObservations(t *testing.T) {
 	}{
 		{"all, newest first", ObservationFilter{}, []string{o3.ID, o2.ID, o1.ID}},
 		{"patient", ObservationFilter{PatientID: &pid}, []string{o2.ID, o1.ID}},
+		// Within a patient the array filters are written differently.
+		{"patient and category", ObservationFilter{PatientID: &pid, Category: " Vital-Signs"}, []string{o2.ID}},
+		{"patient and bare code", ObservationFilter{PatientID: &pid, Code: "2339-0"}, []string{o1.ID}},
+		{"patient and system code", ObservationFilter{PatientID: &pid, Code: "http://loinc.org|718-7"}, []string{o2.ID}},
+		{"patient, no match", ObservationFilter{PatientID: &pid, Category: "laboratory", Code: "718-7"}, nil},
 		{"bare code", ObservationFilter{Code: "2339-0"}, []string{o3.ID, o1.ID}},
 		{"system and code", ObservationFilter{Code: "http://loinc.org|718-7"}, []string{o2.ID}},
 		{"category", ObservationFilter{Category: "Vital-Signs"}, []string{o2.ID}},

@@ -168,11 +168,21 @@ func (r *Observations) filter(f ObservationFilter) (string, []any) {
 	if f.Status != "" {
 		w.add("status = $%d", f.Status)
 	}
+	// Across all patients the category and code filters use their GIN
+	// indexes. Within one patient they are written as "= ANY", which means
+	// the same but cannot use those indexes, so the patient's rows come from
+	// the patient index alone. Otherwise the planner intersects the patient
+	// index with the posting list of a common code or category, which grows
+	// with the whole table rather than with the patient's history.
+	contains := "%s @> ARRAY[$%%d::text]"
+	if f.PatientID != nil {
+		contains = "$%%d = ANY (%s)"
+	}
 	if f.Category != "" {
-		w.add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
+		w.add(fmt.Sprintf(contains, "category"), strings.ToLower(strings.TrimSpace(f.Category)))
 	}
 	if f.Code != "" {
-		w.add("code_bidx @> ARRAY[$%d::text]", r.phi.index(indexObsCode, NormaliseCode(f.Code)))
+		w.add(fmt.Sprintf(contains, "code_bidx"), r.phi.index(indexObsCode, NormaliseCode(f.Code)))
 	}
 	if f.From != nil {
 		w.add("effective_at >= $%d", f.From.UTC())
@@ -235,8 +245,9 @@ var invalidStatuses = []string{"entered-in-error", "cancelled"}
 func (r *Observations) Latest(ctx context.Context, f LatestFilter) ([]models.Observation, error) {
 	var w where
 	w.add("patient_id = $%d", f.PatientID)
+	// "= ANY" keeps the plan on the patient index; see filter.
 	if f.Category != "" {
-		w.add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
+		w.add("$%d = ANY (category)", strings.ToLower(strings.TrimSpace(f.Category)))
 	}
 	if f.Status != "" {
 		w.add("status = $%d", f.Status)
