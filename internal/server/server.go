@@ -149,6 +149,7 @@ func New(opts Options, deps Deps) (*gin.Engine, error) {
 	patients.PUT("/:id", can(auth.ResourcePatients, auth.ActionUpdate), patientHandler.UpdatePatient)
 	patients.DELETE("/:id", can(auth.ResourcePatients, auth.ActionDelete), patientHandler.DeletePatient)
 	patients.GET("/:id/observations", can(auth.ResourceObservations, auth.ActionRead), observationHandler.GetPatientObservations)
+	patients.GET("/:id/observations/latest", can(auth.ResourceObservations, auth.ActionRead), observationHandler.GetPatientLatestObservations)
 
 	observations := protected.Group("/observations")
 	observations.POST("", can(auth.ResourceObservations, auth.ActionCreate), observationHandler.CreateObservation)

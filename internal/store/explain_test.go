@@ -82,6 +82,10 @@ func BenchmarkExplainReadPaths(b *testing.B) {
 			_, _, err := observations.List(ctx, ObservationFilter{PatientID: &pid, Category: "vital-signs"}, Page{Limit: 50})
 			return err
 		}},
+		{"observations/patient-latest-vitals", func() error {
+			_, err := observations.Latest(ctx, LatestFilter{PatientID: pid, Category: "vital-signs", Limit: 100})
+			return err
+		}},
 		{"observations/patient-code-history", func() error {
 			_, _, err := observations.List(ctx, ObservationFilter{PatientID: &pid, Category: "vital-signs",
 				Code: "http://loinc.org|8867-4"}, Page{Limit: 50})

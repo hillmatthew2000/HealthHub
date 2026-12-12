@@ -195,6 +195,71 @@ func (r *Observations) scanValue(row pgx.Rows) (models.Observation, error) {
 	return *o, nil
 }
 
+// LatestFilter selects a patient's latest observations.
+type LatestFilter struct {
+	PatientID uuid.UUID
+	// Category matches a category code such as "vital-signs".
+	Category string
+	// Codes limits the result to these codes, each "system|code" or a bare
+	// code. Empty means every code.
+	Codes []string
+	// Status matches one status. Empty means every status except
+	// entered-in-error and cancelled, which were never valid results.
+	Status string
+	// Limit caps the number of observations returned.
+	Limit int
+}
+
+// invalidStatuses are left out of the latest readings unless asked for.
+var invalidStatuses = []string{"entered-in-error", "cancelled"}
+
+// Latest returns, for each code among the patient's matching observations,
+// the most recent observation with that code, newest first. Ties on the
+// effective time go to the same observation the list shows first. An
+// observation coded both by system and bare counts for both, but appears
+// once; observations with only a text code have no code and are left out.
+//
+// Codes are only stored as blind indexes, so the grouping happens on the
+// index values. The patient's rows come from the patient index.
+func (r *Observations) Latest(ctx context.Context, f LatestFilter) ([]models.Observation, error) {
+	var w where
+	w.add("patient_id = $%d", f.PatientID)
+	if f.Category != "" {
+		w.add("category @> ARRAY[$%d::text]", strings.ToLower(strings.TrimSpace(f.Category)))
+	}
+	if f.Status != "" {
+		w.add("status = $%d", f.Status)
+	} else {
+		w.add("status <> ALL ($%d::text[])", invalidStatuses)
+	}
+	if len(f.Codes) > 0 {
+		w.add("c.idx = ANY ($%d::text[])", r.phi.indexes(indexObsCode, NormaliseCode, f.Codes...))
+	}
+	args := append(w.args, f.Limit)
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		SELECT %s FROM observations
+		WHERE id IN (
+			SELECT DISTINCT ON (c.idx) o.id
+			FROM observations o CROSS JOIN LATERAL unnest(o.code_bidx) AS c(idx)%s
+			ORDER BY c.idx, o.effective_at DESC, o.id
+		)
+		ORDER BY effective_at DESC, id
+		LIMIT $%d`, observationColumns, w.sql(), len(args)), args...)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	defer rows.Close()
+	out := []models.Observation{}
+	for rows.Next() {
+		o, err := r.scanValue(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, mapError(rows.Err())
+}
+
 // Update replaces the observation's resource; o is updated with the stored
 // metadata. It returns ErrInvalidReference if the subject patient does not
 // exist.

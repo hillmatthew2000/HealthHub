@@ -218,6 +218,11 @@ func BenchmarkReadPaths(b *testing.B) {
 			page(benchVitalsPageSize, 0))
 		return err
 	})
+	// The opt-in alternative for the vital signs card: one row per code.
+	run("observations/patient-latest-vitals", func(i int) error {
+		_, err := f.observations.Latest(ctx, LatestFilter{PatientID: pick(i), Category: "vital-signs", Limit: 100})
+		return err
+	})
 	run("observations/patient-code-history", func(i int) error {
 		id := pick(i)
 		_, _, err := f.observations.List(ctx, ObservationFilter{PatientID: &id, Category: "vital-signs",

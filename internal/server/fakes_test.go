@@ -273,6 +273,7 @@ type fakeObservations struct {
 	patients *fakePatients
 	err      error
 	filters  []store.ObservationFilter
+	latest   []store.LatestFilter
 }
 
 func newFakeObservations(patients *fakePatients) *fakeObservations {
@@ -344,6 +345,26 @@ func (f *fakeObservations) List(_ context.Context, filter store.ObservationFilte
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 	return window(all, page), len(all), nil
+}
+
+// Latest records the filter and returns the patient's observations up to
+// the limit; the grouping by code is covered by the store's integration
+// tests.
+func (f *fakeObservations) Latest(_ context.Context, filter store.LatestFilter) ([]models.Observation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.latest = append(f.latest, filter)
+	var all []models.Observation
+	for _, o := range f.byID {
+		if id, _ := o.Subject.PatientID(); id == filter.PatientID.String() {
+			all = append(all, *o)
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	return window(all, store.Page{Limit: filter.Limit}), nil
 }
 
 func (f *fakeObservations) Update(_ context.Context, o *models.Observation) error {

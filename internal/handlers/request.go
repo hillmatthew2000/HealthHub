@@ -57,6 +57,18 @@ func newPage[T any](data []T, page, limit, total int) PageResponse[T] {
 	}
 }
 
+// ListResponse wraps a list that is not paged.
+type ListResponse[T any] struct {
+	Data []T `json:"data"`
+}
+
+func newList[T any](data []T) ListResponse[T] {
+	if data == nil {
+		data = []T{}
+	}
+	return ListResponse[T]{Data: data}
+}
+
 // queryErrors collects problems with query parameters so a client sees all
 // of them at once.
 type queryErrors []problem.FieldError
@@ -101,6 +113,22 @@ func (p Paging) page(c *gin.Context, errs *queryErrors) (store.Page, int, int) {
 		page = 1
 	}
 	return store.Page{Limit: limit, Offset: (page - 1) * limit}, page, limit
+}
+
+// limitOnly parses the limit query parameter of a list that is not paged.
+// It defaults to the maximum page size.
+func (p Paging) limitOnly(c *gin.Context, errs *queryErrors) int {
+	p = p.orDefault()
+	v, ok := c.GetQuery("limit")
+	if !ok {
+		return p.MaxLimit
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > p.MaxLimit {
+		errs.add("limit", "must be an integer between 1 and "+strconv.Itoa(p.MaxLimit))
+		return p.MaxLimit
+	}
+	return n
 }
 
 // pathID parses a UUID path parameter, writing a 400 if it is malformed.

@@ -682,3 +682,94 @@ func TestObservationZeroValueSurvivesEncryption(t *testing.T) {
 		t.Errorf("stored zero came back as %+v", got.ValueQuantity)
 	}
 }
+
+func TestLatestObservations(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	keys := testKeys(t)
+	patients, observations := NewPatients(pool, keys), NewObservations(pool, keys)
+	p, other := newPatient("Doe", "Jane"), newPatient("Roe", "Rich")
+	for _, x := range []*models.Patient{p, other} {
+		if err := patients.Create(ctx, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	at := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
+	vital := func(patientID, code string, h int) *models.Observation {
+		o := newObservation(patientID, code, at(h))
+		o.Category[0].Coding[0].Code = "vital-signs"
+		return o
+	}
+	hr1, sys, hr3 := vital(p.ID, "8867-4", 1), vital(p.ID, "8480-6", 2), vital(p.ID, "8867-4", 3)
+	hrError := vital(p.ID, "8867-4", 4)
+	hrError.Status = "entered-in-error"
+	glucose := newObservation(p.ID, "2339-0", at(5))
+	textOnly := vital(p.ID, "", 6)
+	textOnly.Code = models.CodeableConcept{Text: "Pulse, felt by hand"}
+	otherHR := vital(other.ID, "8867-4", 7)
+	for _, o := range []*models.Observation{hr1, sys, hr3, hrError, glucose, textOnly, otherHR} {
+		if err := observations.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pid := uuid.MustParse(p.ID)
+	tests := []struct {
+		name string
+		f    LatestFilter
+		want []string
+	}{
+		{"every code, newest first", LatestFilter{}, []string{glucose.ID, hr3.ID, sys.ID}},
+		{"category", LatestFilter{Category: "Vital-Signs"}, []string{hr3.ID, sys.ID}},
+		{"system and code", LatestFilter{Codes: []string{"http://loinc.org|8867-4"}}, []string{hr3.ID}},
+		{"bare codes", LatestFilter{Codes: []string{"8867-4", " 8480-6 ", "0000-0"}}, []string{hr3.ID, sys.ID}},
+		{"one status", LatestFilter{Status: "entered-in-error"}, []string{hrError.ID}},
+		{"limit", LatestFilter{Limit: 1}, []string{glucose.ID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.f.PatientID = pid
+			if tt.f.Limit == 0 {
+				tt.f.Limit = 100
+			}
+			got, err := observations.Latest(ctx, tt.f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := make([]string, len(got))
+			for i := range got {
+				ids[i] = got[i].ID
+			}
+			if !slices.Equal(ids, tt.want) {
+				t.Errorf("got %v, want %v", ids, tt.want)
+			}
+		})
+	}
+	got, err := observations.Latest(ctx, LatestFilter{PatientID: pid, Codes: []string{"2339-0"}, Limit: 10})
+	if err != nil || len(got) != 1 || got[0].ValueQuantity == nil || got[0].Subject.Reference != "Patient/"+p.ID {
+		t.Errorf("decoded latest = %+v, %v", got, err)
+	}
+
+	// Readings at the same time: the one the list shows first wins.
+	a, b := vital(other.ID, "9279-1", 9), vital(other.ID, "9279-1", 9)
+	for _, o := range []*models.Observation{a, b} {
+		if err := observations.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oid := uuid.MustParse(other.ID)
+	list, _, err := observations.List(ctx, ObservationFilter{PatientID: &oid, Code: "9279-1"}, Page{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := observations.Latest(ctx, LatestFilter{PatientID: oid, Codes: []string{"9279-1"}, Limit: 10})
+	if err != nil || len(latest) != 1 || latest[0].ID != list[0].ID {
+		t.Errorf("tie: latest %+v, list shows %s first (%v)", latest, list[0].ID, err)
+	}
+
+	none, err := observations.Latest(ctx, LatestFilter{PatientID: uuid.New(), Limit: 10})
+	if err != nil || none == nil || len(none) != 0 {
+		t.Errorf("unknown patient = %v, %v", none, err)
+	}
+}
