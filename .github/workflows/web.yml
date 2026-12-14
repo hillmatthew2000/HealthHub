@@ -1,15 +1,11 @@
 name: Web
 
+# No paths filter: both jobs report on every pull request, including
+# backend only ones, so they can be required status checks for main.
 on:
   push:
     branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/web.yml'
   pull_request:
-    paths:
-      - 'web/**'
-      - '.github/workflows/web.yml'
 
 permissions:
   contents: read
