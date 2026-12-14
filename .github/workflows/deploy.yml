@@ -63,7 +63,16 @@ jobs:
       - name: Test
         env:
           HEALTHHUB_TEST_DATABASE_URL: postgres://healthhub:healthhub@localhost:5432/healthhub_test?sslmode=disable
-        run: go test -race -coverprofile=coverage.out ./...
+        # -v and tee only feed the summary step below; pipefail keeps this
+        # step's result that of go test.
+        run: |
+          set -o pipefail
+          go test -race -coverprofile=coverage.out -v ./... 2>&1 | tee go-test.log
+
+      - name: Test summary
+        if: always() && hashFiles('go-test.log') != ''
+        continue-on-error: true
+        run: .github/scripts/go-test-summary.sh go-test.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage
         uses: codecov/codecov-action@v7

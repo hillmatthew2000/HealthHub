@@ -33,7 +33,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      # The JSON reporter only feeds the summary step below; the default
+      # reporter still writes the usual log.
+      - run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest-results.json
+
+      - name: Test summary
+        if: always() && hashFiles('web/vitest-results.json') != ''
+        continue-on-error: true
+        run: |
+          node -e '
+            const r = require("./vitest-results.json");
+            console.log("### Web tests\n");
+            console.log("| Tests | Count |");
+            console.log("| --- | --- |");
+            console.log(`| Passed | ${r.numPassedTests} |`);
+            console.log(`| Failed | ${r.numFailedTests} |`);
+            console.log(`| Skipped or todo | ${r.numPendingTests + r.numTodoTests} |`);
+            console.log(`\nTest files: ${r.testResults.length}.`);
+          ' >> "$GITHUB_STEP_SUMMARY"
+
       - run: npm run build
 
   image:
