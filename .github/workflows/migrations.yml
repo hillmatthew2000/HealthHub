@@ -1,0 +1,61 @@
+name: Migrations
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  from-scratch:
+    name: Migrations from scratch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A throwaway database that exists only for this job. The credentials
+    # below are not secrets: nothing outside the job can reach it.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: migrations
+          POSTGRES_PASSWORD: migrations
+          POSTGRES_DB: migrations_scratch
+        options: >-
+          --health-cmd "pg_isready -U migrations -d migrations_scratch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The runner image ships a PostgreSQL client; install one only if a
+      # future image drops it.
+      - name: Check psql
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+
+      - name: Build server
+        run: go build -o "$RUNNER_TEMP/server" ./cmd/server
+
+      - name: Apply and verify migrations
+        env:
+          DATABASE_URL: postgres://migrations:migrations@localhost:5432/migrations_scratch?sslmode=disable
+          SERVER_BIN: ${{ runner.temp }}/server
+        run: .github/scripts/verify-migrations.sh
