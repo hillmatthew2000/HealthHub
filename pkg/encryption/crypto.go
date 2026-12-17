@@ -121,11 +121,28 @@ func (c *Cipher) Seal(plaintext, aad []byte) ([]byte, error) {
 
 // Open decrypts a value produced by Seal with the same aad.
 func (c *Cipher) Open(data, aad []byte) ([]byte, error) {
+	return c.open(nil, data, aad)
+}
+
+// OpenInPlace is Open for data the caller owns and no longer needs: the
+// plaintext is written over the ciphertext and shares its memory, which
+// saves allocating a copy. data is overwritten whether or not decryption
+// succeeds.
+func (c *Cipher) OpenInPlace(data, aad []byte) ([]byte, error) {
+	nonceSize := c.aead.NonceSize()
+	if len(data) < 1+nonceSize {
+		return nil, ErrDecrypt
+	}
+	return c.open(data[1+nonceSize:1+nonceSize], data, aad)
+}
+
+// open decrypts data, appending the plaintext to dst.
+func (c *Cipher) open(dst, data, aad []byte) ([]byte, error) {
 	nonceSize := c.aead.NonceSize()
 	if len(data) < 1+nonceSize+c.aead.Overhead() || data[0] != formatV1 {
 		return nil, ErrDecrypt
 	}
-	plaintext, err := c.aead.Open(nil, data[1:1+nonceSize], data[1+nonceSize:], c.additionalData(aad))
+	plaintext, err := c.aead.Open(dst, data[1:1+nonceSize], data[1+nonceSize:], c.additionalData(aad))
 	if err != nil {
 		return nil, ErrDecrypt
 	}
