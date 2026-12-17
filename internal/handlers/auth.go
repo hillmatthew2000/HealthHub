@@ -189,7 +189,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 // GetProfile returns the current user's profile.
 func (h *AuthHandler) GetProfile(c *gin.Context) {
 	if user := h.currentUser(c); user != nil {
-		c.JSON(http.StatusOK, user.Info())
+		writeJSON(c, http.StatusOK, user.Info())
 	}
 }
 
@@ -274,7 +274,7 @@ func (h *AuthHandler) respondWithToken(c *gin.Context, status int, user *models.
 		internalError(c, "issue token", err)
 		return
 	}
-	c.JSON(status, models.AuthResponse{Token: token, ExpiresAt: expiresAt, User: user.Info()})
+	writeJSON(c, status, models.AuthResponse{Token: token, ExpiresAt: expiresAt, User: user.Info()})
 }
 
 // issueToken issues an access token carrying user's current roles and

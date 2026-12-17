@@ -61,7 +61,7 @@ func (h *PatientHandler) CreatePatient(c *gin.Context) {
 	}
 	audit(c, h.audit, ActionCreate, "patient", p.ID)
 	c.Header("Location", c.FullPath()+"/"+p.ID)
-	c.JSON(http.StatusCreated, p)
+	writeJSON(c, http.StatusCreated, p)
 }
 
 // GetPatients handles GET /patients. Filters are exact matches because the
@@ -103,7 +103,7 @@ func (h *PatientHandler) GetPatients(c *gin.Context) {
 	if !audit(c, h.audit, ActionList, "patient", ids...) {
 		return
 	}
-	c.JSON(http.StatusOK, newPage(patients, pageNo, limit, total))
+	writeJSON(c, http.StatusOK, newPage(patients, pageNo, limit, total))
 }
 
 // GetPatient handles GET /patients/:id.
@@ -120,7 +120,7 @@ func (h *PatientHandler) GetPatient(c *gin.Context) {
 	if !audit(c, h.audit, ActionRead, "patient", p.ID) {
 		return
 	}
-	c.JSON(http.StatusOK, p)
+	writeJSON(c, http.StatusOK, p)
 }
 
 // UpdatePatient handles PUT /patients/:id, replacing the resource.
@@ -139,7 +139,7 @@ func (h *PatientHandler) UpdatePatient(c *gin.Context) {
 		return
 	}
 	audit(c, h.audit, ActionUpdate, "patient", p.ID)
-	c.JSON(http.StatusOK, p)
+	writeJSON(c, http.StatusOK, p)
 }
 
 // DeletePatient handles DELETE /patients/:id. The patient's observations
