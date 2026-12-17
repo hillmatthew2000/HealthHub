@@ -1,6 +1,7 @@
 package models
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -31,14 +32,29 @@ func ParseDate(s string) (Date, error) {
 // String returns the date as "YYYY-MM-DD".
 func (d Date) String() string { return d.Format(DateLayout) }
 
-// MarshalJSON encodes the date as "YYYY-MM-DD".
+// MarshalJSON encodes the date as "YYYY-MM-DD". The formatted date holds
+// only digits and hyphens, so it needs no escaping.
 func (d Date) MarshalJSON() ([]byte, error) {
-	return json.Marshal(d.String())
+	b := make([]byte, 0, len(DateLayout)+3)
+	b = append(b, '"')
+	b = d.AppendFormat(b, DateLayout)
+	return append(b, '"'), nil
 }
 
 // UnmarshalJSON accepts "YYYY-MM-DD". For compatibility with earlier
 // clients an RFC 3339 timestamp is also accepted; its date part is kept.
 func (d *Date) UnmarshalJSON(b []byte) error {
+	// Stored records and most clients send a plain "YYYY-MM-DD" string.
+	// Without escapes its bytes are the string itself, and at that length
+	// it cannot be an RFC 3339 timestamp, so it goes straight to ParseDate.
+	if len(b) == len(DateLayout)+2 && b[0] == '"' && b[len(b)-1] == '"' && bytes.IndexByte(b, '\\') < 0 {
+		parsed, err := ParseDate(string(b[1 : len(b)-1]))
+		if err != nil {
+			return err
+		}
+		*d = parsed
+		return nil
+	}
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
 		return fmt.Errorf("date must be a string")
