@@ -83,8 +83,17 @@ func TestVerifiedTokensRememberOnlyValidTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	head, sig, _ := strings.Cut(tok, ".")
+	// The first character of the signature carries six bits of it. (The
+	// last carries only four, and changing just the other two gives a
+	// different string with the same signature, which full verification
+	// accepts too.)
+	cut := strings.LastIndex(tok, ".") + 1
+	other := "A"
+	if tok[cut] == 'A' {
+		other = "B"
+	}
 	tampered := []string{
-		tok[:len(tok)-1] + string('A'+(tok[len(tok)-1]-'A'+1)%26),
+		tok[:cut] + other + tok[cut+1:],
 		tok + "x",
 		tok[:len(tok)-1],
 		head + "." + strings.ToUpper(sig),
