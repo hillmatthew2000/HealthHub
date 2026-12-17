@@ -37,20 +37,35 @@ type AccountLookup struct {
 	Users UserStore
 }
 
+// TokenStateStore loads only what decides whether an account's tokens are
+// still accepted. *store.Users implements it; AccountLookup uses it when
+// its UserStore does, and loads the whole account otherwise.
+type TokenStateStore interface {
+	TokenState(ctx context.Context, id uuid.UUID) (active bool, tokenVersion int, err error)
+}
+
 // Account implements auth.AccountLookup.
 func (a AccountLookup) Account(ctx context.Context, userID string) (auth.Account, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return auth.Account{}, auth.ErrUnknownAccount
 	}
-	u, err := a.Users.Get(ctx, id)
+	var acct auth.Account
+	if s, ok := a.Users.(TokenStateStore); ok {
+		acct.Active, acct.TokenVersion, err = s.TokenState(ctx, id)
+	} else {
+		var u *models.User
+		if u, err = a.Users.Get(ctx, id); err == nil {
+			acct = auth.Account{Active: u.Active, TokenVersion: u.TokenVersion}
+		}
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		return auth.Account{}, auth.ErrUnknownAccount
 	}
 	if err != nil {
 		return auth.Account{}, err
 	}
-	return auth.Account{Active: u.Active, TokenVersion: u.TokenVersion}, nil
+	return acct, nil
 }
 
 // TokenIssuer issues access tokens. *auth.TokenManager implements it.
