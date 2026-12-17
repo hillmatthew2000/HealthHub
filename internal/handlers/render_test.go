@@ -34,7 +34,7 @@ func TestWriteJSONMatchesGin(t *testing.T) {
 	values := map[string]any{
 		"patient page": newPage([]models.Patient{{
 			ID: "p1", Active: true, Gender: "female", BirthDate: &birth,
-			Name:      []models.Name{{Family: "O'Brien <&>   ", Given: []string{"Zoë", "\xff invalid"}}},
+			Name:      []models.Name{{Family: "O'Brien <&> \u2028\u2029", Given: []string{"Zo\u00eb", "\xff invalid"}}},
 			CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC),
 		}}, 1, 20, 1),
 		"empty page":  newPage[models.Observation](nil, 3, 20, 41),
