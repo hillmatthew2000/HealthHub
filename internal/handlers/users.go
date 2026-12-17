@@ -77,7 +77,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	audit(c, h.audit, ActionCreate, "user", user.ID)
 	logger.LogSecurityEvent("user_created", user.ID, map[string]any{"roles": user.Roles, "by": user.CreatedBy})
 	c.Header("Location", c.FullPath()+"/"+user.ID)
-	c.JSON(http.StatusCreated, user.Info())
+	writeJSON(c, http.StatusCreated, user.Info())
 }
 
 // roleNames returns every supported role.
@@ -119,7 +119,7 @@ func (h *UserHandler) GetUsers(c *gin.Context) {
 	for i := range users {
 		infos[i] = users[i].Info()
 	}
-	c.JSON(http.StatusOK, newPage(infos, pageNo, limit, total))
+	writeJSON(c, http.StatusOK, newPage(infos, pageNo, limit, total))
 }
 
 // GetUser handles GET /users/:id.
@@ -133,7 +133,7 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		storeError(c, "get user", "User", err)
 		return
 	}
-	c.JSON(http.StatusOK, user.Info())
+	writeJSON(c, http.StatusOK, user.Info())
 }
 
 // UpdateUser handles PATCH /users/:id: changing an account's roles or email
@@ -204,5 +204,5 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		}
 		resp.Token, resp.ExpiresAt = token, &expiresAt
 	}
-	c.JSON(http.StatusOK, resp)
+	writeJSON(c, http.StatusOK, resp)
 }

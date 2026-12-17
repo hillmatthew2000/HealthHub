@@ -155,5 +155,5 @@ func (h *AuditHandler) GetAuditEvents(c *gin.Context) {
 		internalError(c, "list audit events", err)
 		return
 	}
-	c.JSON(http.StatusOK, newPage(events, pageNo, limit, total))
+	writeJSON(c, http.StatusOK, newPage(events, pageNo, limit, total))
 }

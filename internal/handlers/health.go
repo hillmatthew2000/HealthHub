@@ -31,7 +31,7 @@ const readinessTimeout = 2 * time.Second
 // touches dependencies, so a database outage does not restart every pod.
 func LivenessCheck(version string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusOK, HealthStatus{Status: "alive", Version: version})
+		writeJSON(c, http.StatusOK, HealthStatus{Status: "alive", Version: version})
 	}
 }
 
@@ -50,6 +50,6 @@ func ReadinessCheck(db Pinger, version string) gin.HandlerFunc {
 			status.Status, status.Checks["database"] = "not ready", "down"
 			code = http.StatusServiceUnavailable
 		}
-		c.JSON(code, status)
+		writeJSON(c, code, status)
 	}
 }

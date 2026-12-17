@@ -147,6 +147,23 @@ func TestUsers(t *testing.T) {
 	if _, err := users.Get(ctx, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing user: err = %v", err)
 	}
+	// TokenState agrees with Get as the account changes below.
+	tokenState := func(step string) {
+		t.Helper()
+		id := uuid.MustParse(nurse.ID)
+		u, err := users.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, version, err := users.TokenState(ctx, id)
+		if err != nil || active != u.Active || version != u.TokenVersion {
+			t.Errorf("%s: TokenState = %v, %d, %v; Get has %v, %d", step, active, version, err, u.Active, u.TokenVersion)
+		}
+	}
+	tokenState("new account")
+	if _, _, err := users.TokenState(ctx, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("TokenState of a missing user: err = %v", err)
+	}
 
 	id := uuid.MustParse(nurse.ID)
 	updated, err := users.Update(ctx, id, UserUpdate{Roles: &[]string{"practitioner", "nurse"}})
@@ -163,6 +180,7 @@ func TestUsers(t *testing.T) {
 	if updated.Active || len(updated.Roles) != 2 {
 		t.Errorf("Update active = %+v", updated)
 	}
+	tokenState("deactivated")
 
 	if nurse.TokenVersion != 1 || updated.TokenVersion != 1 {
 		t.Errorf("token versions = %d, %d; want 1 for new accounts and role changes", nurse.TokenVersion, updated.TokenVersion)
@@ -174,6 +192,7 @@ func TestUsers(t *testing.T) {
 	if updated.PasswordHash != "new-hash" || updated.TokenVersion != 2 {
 		t.Errorf("SetPassword = %+v, want the new hash and token version 2", updated)
 	}
+	tokenState("password changed")
 	if _, err := users.SetPassword(ctx, uuid.New(), "x"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SetPassword of a missing user: err = %v", err)
 	}

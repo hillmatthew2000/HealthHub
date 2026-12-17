@@ -77,6 +77,18 @@ func (r *Users) Get(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	return scanUser(r.db.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
 }
 
+// TokenState returns what decides whether the account's access tokens are
+// still accepted: whether it is active, and its token version. It reads
+// two columns where Get reads the whole account, and runs on every
+// authenticated request.
+func (r *Users) TokenState(ctx context.Context, id uuid.UUID) (active bool, tokenVersion int, err error) {
+	err = r.db.QueryRow(ctx, `SELECT active, token_version FROM users WHERE id = $1`, id).Scan(&active, &tokenVersion)
+	if err != nil {
+		return false, 0, mapError(err)
+	}
+	return active, tokenVersion, nil
+}
+
 // GetByEmail returns the user with the given (normalised) email address.
 func (r *Users) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	return scanUser(r.db.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email))

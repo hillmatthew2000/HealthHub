@@ -34,9 +34,11 @@ func (p phi) seal(table, id string, v any) ([]byte, error) {
 	return p.keys.Cipher().Seal(plain, aad(table, id))
 }
 
-// open decrypts a value produced by seal into v.
+// open decrypts a value produced by seal into v. The plaintext is written
+// over data, which must be a copy the caller does not need afterwards, such
+// as a column value pgx scanned into a fresh slice.
 func (p phi) open(table, id string, data []byte, v any) error {
-	plain, err := p.keys.Cipher().Open(data, aad(table, id))
+	plain, err := p.keys.Cipher().OpenInPlace(data, aad(table, id))
 	if err != nil {
 		return fmt.Errorf("store: decrypt %s %s: %w", table, id, err)
 	}
@@ -46,7 +48,13 @@ func (p phi) open(table, id string, data []byte, v any) error {
 	return nil
 }
 
-func aad(table, id string) []byte { return []byte(table + "/" + id) }
+// aad returns "table/id", the additional data bound to a record.
+func aad(table, id string) []byte {
+	b := make([]byte, 0, len(table)+1+len(id))
+	b = append(b, table...)
+	b = append(b, '/')
+	return append(b, id...)
+}
 
 // index returns the blind index of an already normalised value, or "" for
 // an empty value so callers can skip it.

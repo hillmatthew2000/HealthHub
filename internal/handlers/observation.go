@@ -117,7 +117,7 @@ func (h *ObservationHandler) CreateObservation(c *gin.Context) {
 	}
 	audit(c, h.audit, ActionCreate, "observation", o.ID)
 	c.Header("Location", c.FullPath()+"/"+o.ID)
-	c.JSON(http.StatusCreated, o)
+	writeJSON(c, http.StatusCreated, o)
 }
 
 // filter parses the shared observation list filters.
@@ -149,7 +149,7 @@ func (h *ObservationHandler) list(c *gin.Context, f store.ObservationFilter, pag
 	if !audit(c, h.audit, ActionList, "observation", ids...) {
 		return
 	}
-	c.JSON(http.StatusOK, newPage(observations, pageNo, limit, total))
+	writeJSON(c, http.StatusOK, newPage(observations, pageNo, limit, total))
 }
 
 // GetObservations handles GET /observations.
@@ -250,7 +250,7 @@ func (h *ObservationHandler) GetPatientLatestObservations(c *gin.Context) {
 	if !audit(c, h.audit, ActionList, "observation", ids...) {
 		return
 	}
-	c.JSON(http.StatusOK, newList(observations))
+	writeJSON(c, http.StatusOK, newList(observations))
 }
 
 // GetObservation handles GET /observations/:id.
@@ -267,7 +267,7 @@ func (h *ObservationHandler) GetObservation(c *gin.Context) {
 	if !audit(c, h.audit, ActionRead, "observation", o.ID) {
 		return
 	}
-	c.JSON(http.StatusOK, o)
+	writeJSON(c, http.StatusOK, o)
 }
 
 // UpdateObservation handles PUT /observations/:id, replacing the resource.
@@ -286,7 +286,7 @@ func (h *ObservationHandler) UpdateObservation(c *gin.Context) {
 		return
 	}
 	audit(c, h.audit, ActionUpdate, "observation", o.ID)
-	c.JSON(http.StatusOK, o)
+	writeJSON(c, http.StatusOK, o)
 }
 
 // DeleteObservation handles DELETE /observations/:id.

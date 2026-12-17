@@ -125,10 +125,11 @@ func (r *Patients) scan(row pgx.Row) (*models.Patient, error) {
 		return nil, mapError(err)
 	}
 	var p models.Patient
-	if err := r.phi.open(patientsTable, id.String(), sealed, &p); err != nil {
+	sid := id.String()
+	if err := r.phi.open(patientsTable, sid, sealed, &p); err != nil {
 		return nil, err
 	}
-	p.ID, p.Active, p.Gender = id.String(), active, gender
+	p.ID, p.Active, p.Gender = sid, active, gender
 	p.CreatedAt, p.UpdatedAt = createdAt, updatedAt
 	if createdBy != nil {
 		p.CreatedBy = createdBy.String()

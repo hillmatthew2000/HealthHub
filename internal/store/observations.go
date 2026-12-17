@@ -142,10 +142,11 @@ func (r *Observations) scan(row pgx.Row) (*models.Observation, error) {
 		return nil, mapError(err)
 	}
 	var o models.Observation
-	if err := r.phi.open(observationsTable, id.String(), sealed, &o); err != nil {
+	sid := id.String()
+	if err := r.phi.open(observationsTable, sid, sealed, &o); err != nil {
 		return nil, err
 	}
-	o.ID, o.Status = id.String(), status
+	o.ID, o.Status = sid, status
 	o.Subject.Reference = models.PatientReferencePrefix + patientID.String()
 	o.CreatedAt, o.UpdatedAt = createdAt, updatedAt
 	if createdBy != nil {

@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -52,9 +53,10 @@ type TokenConfig struct {
 
 // TokenManager issues and verifies HS256 signed access tokens.
 type TokenManager struct {
-	cfg    TokenConfig
-	now    func() time.Time
-	parser *jwt.Parser
+	cfg      TokenConfig
+	now      func() time.Time
+	parser   *jwt.Parser
+	verified *verifiedTokens
 }
 
 // NewTokenManager validates cfg and returns a TokenManager.
@@ -68,7 +70,7 @@ func NewTokenManager(cfg TokenConfig) (*TokenManager, error) {
 	if cfg.TTL <= 0 {
 		return nil, errors.New("auth: token TTL must be positive")
 	}
-	m := &TokenManager{cfg: cfg, now: time.Now}
+	m := &TokenManager{cfg: cfg, now: time.Now, verified: newVerifiedTokens(maxVerifiedTokens)}
 	m.parser = jwt.NewParser(
 		// Pin the algorithm: rejects "none", RS/ES confusion and anything else.
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
@@ -117,14 +119,36 @@ func (m *TokenManager) Issue(p Principal) (token string, expiresAt time.Time, er
 }
 
 // Verify checks the signature and registered claims of token and returns
-// the principal it was issued for.
+// the principal it was issued for. A token that passed before is not
+// parsed again, but its validity period is still checked; see
+// verifiedTokens.
 func (m *TokenManager) Verify(token string) (Principal, error) {
+	key := sha256.Sum256([]byte(token))
+	now := m.now()
+	if p, found, ok := m.verified.lookup(key, now); found {
+		if !ok {
+			return Principal{}, ErrInvalidToken
+		}
+		return p, nil
+	}
+	p, e, err := m.parse(token)
+	if err != nil {
+		return Principal{}, err
+	}
+	m.verified.add(key, e, now)
+	return p, nil
+}
+
+// parse fully verifies token. It also returns the period in which the
+// parser would accept the token.
+func (m *TokenManager) parse(token string) (Principal, verifiedToken, error) {
 	var c claims
 	_, err := m.parser.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) {
 		return m.cfg.Secret, nil
 	})
-	if err != nil || c.Subject == "" {
-		return Principal{}, ErrInvalidToken
+	// The parser requires exp, so ExpiresAt is set when err is nil.
+	if err != nil || c.Subject == "" || c.ExpiresAt == nil {
+		return Principal{}, verifiedToken{}, ErrInvalidToken
 	}
 	roles := make([]Role, 0, len(c.Roles))
 	for _, r := range c.Roles {
@@ -132,5 +156,12 @@ func (m *TokenManager) Verify(token string) (Principal, error) {
 			roles = append(roles, r)
 		}
 	}
-	return Principal{UserID: c.Subject, Email: c.Email, Roles: roles, TokenVersion: c.TokenVersion}, nil
+	p := Principal{UserID: c.Subject, Email: c.Email, Roles: roles, TokenVersion: c.TokenVersion}
+	e := verifiedToken{principal: p, validUntil: c.ExpiresAt.Add(clockSkew)}
+	for _, t := range []*jwt.NumericDate{c.NotBefore, c.IssuedAt} {
+		if t != nil && t.Add(-clockSkew).After(e.validFrom) {
+			e.validFrom = t.Add(-clockSkew)
+		}
+	}
+	return p, e, nil
 }

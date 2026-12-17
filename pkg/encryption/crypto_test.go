@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func testKeys(t *testing.T) *Keys {
+func testKeys(t testing.TB) *Keys {
 	t.Helper()
 	k, err := NewKeys(bytes.Repeat([]byte{7}, KeySize))
 	if err != nil {
@@ -135,4 +135,72 @@ func TestNewCipherKeySize(t *testing.T) {
 	if _, err := NewCipher(make([]byte, 16)); err == nil {
 		t.Fatal("expected error for 16 byte key")
 	}
+}
+
+func TestOpenInPlace(t *testing.T) {
+	c := testKeys(t).Cipher()
+	for _, msg := range [][]byte{nil, []byte("x"), bytes.Repeat([]byte("phi"), 10000)} {
+		ct, err := c.Seal(msg, []byte("patient-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := c.Open(ct, []byte("patient-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.OpenInPlace(bytes.Clone(ct), []byte("patient-1"))
+		if err != nil {
+			t.Fatalf("OpenInPlace: %v", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("OpenInPlace gave %d bytes, Open %d", len(got), len(want))
+		}
+	}
+
+	ct, err := c.Seal([]byte("blood type O-"), []byte("row-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	flipped := bytes.Clone(ct)
+	flipped[len(flipped)-1] ^= 1
+	for name, data := range map[string][]byte{
+		"flipped bit": flipped,
+		"truncated":   bytes.Clone(ct[:10]),
+		"empty":       nil,
+		"tag only":    bytes.Clone(ct[:1+12]),
+	} {
+		if _, err := c.OpenInPlace(data, []byte("row-1")); !errors.Is(err, ErrDecrypt) {
+			t.Errorf("%s: err = %v, want ErrDecrypt", name, err)
+		}
+	}
+	if _, err := c.OpenInPlace(bytes.Clone(ct), []byte("row-2")); !errors.Is(err, ErrDecrypt) {
+		t.Errorf("wrong aad: err = %v, want ErrDecrypt", err)
+	}
+}
+
+func BenchmarkOpen(b *testing.B) {
+	c := testKeys(b).Cipher()
+	ct, err := c.Seal(bytes.Repeat([]byte("p"), 600), []byte("observations/0b6f2a5e-8d4c-4f61-9a0e-6c1d2b3a4f50"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	aad := []byte("observations/0b6f2a5e-8d4c-4f61-9a0e-6c1d2b3a4f50")
+	b.Run("open", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := c.Open(ct, aad); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("in-place", func(b *testing.B) {
+		b.ReportAllocs()
+		buf := make([]byte, len(ct))
+		for b.Loop() {
+			copy(buf, ct)
+			if _, err := c.OpenInPlace(buf, aad); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
