@@ -27,7 +27,7 @@ func (d *referenceDate) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	*d = referenceDate{parsed.Time}
+	*d = referenceDate(parsed)
 	return nil
 }
 
