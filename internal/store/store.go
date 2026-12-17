@@ -90,6 +90,7 @@ func configureSessions(pc *pgxpool.Config) {
 	}
 	pc.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		scanTimesInUTC(conn)
+		registerUUID(conn.TypeMap())
 		return nil
 	}
 }
