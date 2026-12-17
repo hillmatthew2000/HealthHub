@@ -24,15 +24,21 @@ func registerUUID(m *pgtype.Map) {
 	m.RegisterType(&pgtype.Type{Name: "_uuid", OID: pgtype.UUIDArrayOID, Codec: &pgtype.ArrayCodec{ElementType: t}})
 }
 
-// uuidCodec is pgx's uuid codec with binary plans for uuid.UUID. Every
-// other value and format is left to pgx.
+// uuidCodec is pgx's uuid codec with binary plans for uuid.UUID and
+// *uuid.UUID. Every other value and format is left to pgx.
 type uuidCodec struct {
 	pgtype.UUIDCodec
 }
 
 func (c uuidCodec) PlanEncode(m *pgtype.Map, oid uint32, format int16, value any) pgtype.EncodePlan {
-	if _, ok := value.(uuid.UUID); ok && format == pgtype.BinaryFormatCode {
-		return encodePlanUUIDBinary{}
+	if format == pgtype.BinaryFormatCode {
+		switch value.(type) {
+		case uuid.UUID:
+			return encodePlanUUIDBinary{}
+		case *uuid.UUID:
+			// A nil pointer never gets here: pgx sends NULL for it.
+			return encodePlanUUIDPointerBinary{}
+		}
 	}
 	return c.UUIDCodec.PlanEncode(m, oid, format, value)
 }
@@ -48,6 +54,16 @@ type encodePlanUUIDBinary struct{}
 
 func (encodePlanUUIDBinary) Encode(value any, buf []byte) ([]byte, error) {
 	u := value.(uuid.UUID)
+	return append(buf, u[:]...), nil
+}
+
+type encodePlanUUIDPointerBinary struct{}
+
+func (encodePlanUUIDPointerBinary) Encode(value any, buf []byte) ([]byte, error) {
+	u := value.(*uuid.UUID)
+	if u == nil {
+		return nil, nil
+	}
 	return append(buf, u[:]...), nil
 }
 
