@@ -34,6 +34,10 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'jsdom',
+      // Loading jsdom again for every test file was half the run. The vm
+      // pool loads it once per worker and still gives each file a fresh
+      // window and module graph.
+      pool: 'vmThreads',
       include: ['src/**/*.spec.ts'],
       restoreMocks: true,
       css: { include: [/src[\\/]style\.css/] },
