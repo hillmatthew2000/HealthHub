@@ -19,4 +19,14 @@ export default defineConfigWithVueTs(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // The production build compiles the Options API out of Vue (see
+    // vite.config.ts). The unit tests run on a Vue build that keeps it, so
+    // this rule is what stops shipped code from depending on it.
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/**/*.spec.ts', 'src/test/**'],
+    rules: {
+      'vue/component-api-style': ['error', ['script-setup', 'composition']],
+    },
+  },
 )
